@@ -1,9 +1,18 @@
 import numpy as np
-from kindact_sim.types import Agent, AgentType, Hypercert, Phase
+from kindact_sim.types import Agent, AgentType, Phase
 
 
-def compute_phase(total_minted: float, reserve_fiat: float, r_target: float) -> Phase:
-    if total_minted < 100_000:
+BOOTSTRAP_SUPPLY = 100_000
+
+
+def exchange_open(supply: float, reserve_fiat: float, reserve_floor: float = 0.05) -> bool:
+    """A positive rate, circulating supply threshold and backing floor are required."""
+    return (supply >= BOOTSTRAP_SUPPLY and reserve_fiat > 0
+            and reserve_fiat / supply >= reserve_floor)
+
+
+def compute_phase(supply: float, reserve_fiat: float, r_target: float) -> Phase:
+    if supply < BOOTSTRAP_SUPPLY:
         return Phase.BOOTSTRAP
     if reserve_fiat >= r_target:
         return Phase.MATURITY
@@ -17,8 +26,12 @@ def compute_backing_ratio(reserve: float, supply: float) -> float:
 
 
 def compute_exchange_rate(reserve: float, supply: float, r_target: float) -> float:
+    if supply <= 0:
+        return 0.0
+    if reserve >= r_target > 0:
+        return 1.0
     b = compute_backing_ratio(reserve, supply)
-    r_ratio = min(reserve / r_target, 1.0) if r_target > 0 else 0.0
+    r_ratio = reserve / r_target if r_target > 0 else 0.0
     return b + (1 - b) * r_ratio ** 2
 
 
@@ -36,8 +49,9 @@ def make_agents_from_weights(
     motivation_alpha/beta: Beta distribution params for intrinsic_motivation.
         Early adopters: (5, 2) → skewed high. Later: (2, 4) → skewed low.
     """
-    types = [AgentType(k) for k in weights]
-    probs = np.array([weights[k] for k in weights])
+    # Interpolated schedules may construct weights from an unordered set.
+    types = sorted((AgentType(k) for k in weights), key=lambda t: t.value)
+    probs = np.array([weights[t.value] for t in types])
     probs = probs / probs.sum()  # normalize
     assigned = rng.choice(len(types), size=n, p=probs)
     motivations = rng.beta(motivation_alpha, motivation_beta, size=n)

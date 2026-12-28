@@ -15,13 +15,10 @@ def update_confidence(
     # 1. Trend signal: uses relative (%) change, ±50% saturates
     trend_signal = max(-1.0, min(1.0, exchange_rate_trend * 2))
 
-    # 2. Redemption signal: any payout is positive, only total failure is negative
-    if redemption_success_rate is None:
-        redemption_signal = 0.0
-    elif redemption_success_rate == 0:
-        redemption_signal = -1.0
-    else:
-        redemption_signal = max(0.1, min(1.0, redemption_success_rate * 2))
+    # 2. No demand conveys no information. For actual claims use the
+    # fulfilled share, with 50% neutral and a near-total shortfall negative.
+    redemption_signal = (0.0 if redemption_success_rate is None
+                         else max(-1.0, min(1.0, 2 * redemption_success_rate - 1)))
 
     # 3. Holding signal: familiarity grows over time, never penalizes.
     #    Panickers gain less comfort from holding — they remain anxious.

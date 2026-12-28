@@ -36,7 +36,7 @@ def test_contributor_mints_cc():
 
 def test_no_redemptions_in_bootstrap():
     speculator = Agent(id=0, agent_type=AgentType.SPECULATOR, balance=1000, confidence=0.3)
-    s = _make_state(phase=Phase.BOOTSTRAP, agents=[speculator])
+    s = _make_state(phase=Phase.BOOTSTRAP, supply=50_000, agents=[speculator])
     params = {'reward_per_issue': 50.0, 'issues_per_user_month': 2.0, 'verification_quality': 0.9,
               'growth_rate': 15, 'hypercert_sale_prob': 0.1, 'hypercert_avg_price': 1000.0, 'rng': np.random.default_rng(42)}
     result = agent_decisions(params, 1, [], s)
@@ -49,19 +49,18 @@ def test_merchant_redeems_partial():
     params = {'reward_per_issue': 50.0, 'issues_per_user_month': 2.0, 'verification_quality': 0.9,
               'growth_rate': 15, 'hypercert_sale_prob': 0.1, 'hypercert_avg_price': 1000.0, 'rng': np.random.default_rng(42)}
     result = agent_decisions(params, 1, [], s)
-    assert result['redemptions'] >= 0
+    assert 0 < result['redemptions'] < merchant.balance
 
 
-def test_speculator_tiny_purchase_when_reserve_very_low():
-    """Speculators buy only a tiny amount when reserve is very small (readiness ≈ 0.1)."""
+def test_speculator_no_purchase_during_bootstrap():
+    """Reserve sales require an open exchange."""
     spec = Agent(id=0, agent_type=AgentType.SPECULATOR, balance=0, confidence=0.9)
-    s = _make_state(phase=Phase.BOOTSTRAP, agents=[spec], reserve=1_000, exchange_rate=0.1)
+    s = _make_state(phase=Phase.BOOTSTRAP, supply=50_000, agents=[spec], reserve=1_000, exchange_rate=0.1)
     s['demurrage_rate'] = 0.01
     params = {'reward_per_issue': 50.0, 'issues_per_user_month': 2.0, 'verification_quality': 0.9,
               'growth_rate': 0, 'hypercert_sale_prob': 0.0, 'hypercert_avg_price': 1000.0, 'rng': np.random.default_rng(42)}
     result = agent_decisions(params, 1, [], s)
-    # reserve_readiness = sqrt(1000/100000) ≈ 0.1, so purchase is ~10% of full size
-    assert result['reserve_purchases'] < 20
+    assert result['reserve_purchases'] == 0
 
 
 def test_speculator_moderate_purchase_at_half_reserve():
@@ -154,7 +153,7 @@ def test_speculator_rotates_out_near_par():
 def test_speculator_no_purchase_when_reserve_zero():
     """Speculators should not buy when reserve is zero."""
     spec = Agent(id=0, agent_type=AgentType.SPECULATOR, balance=0, confidence=0.9)
-    s = _make_state(phase=Phase.BOOTSTRAP, agents=[spec], reserve=0, exchange_rate=0.0)
+    s = _make_state(phase=Phase.BOOTSTRAP, supply=50_000, agents=[spec], reserve=0, exchange_rate=0.0)
     s['demurrage_rate'] = 0.01
     params = {'reward_per_issue': 50.0, 'issues_per_user_month': 2.0, 'verification_quality': 0.9,
               'growth_rate': 0, 'hypercert_sale_prob': 0.0, 'hypercert_avg_price': 1000.0, 'rng': np.random.default_rng(42)}
@@ -171,10 +170,7 @@ def test_impact_buyer_can_buy_hypercert_early():
     unsold_certs = [Hypercert(id=i, value_estimate=1000, created_at=0) for i in range(50)]
     any_sale = False
     for seed in range(10):
-        # Reset sold state
-        for h in unsold_certs:
-            h.sold = False
-        s = _make_state(phase=Phase.BOOTSTRAP, agents=agents, reserve=0)
+        s = _make_state(phase=Phase.BOOTSTRAP, supply=50_000, agents=agents, reserve=0)
         s['hypercert_portfolio'] = unsold_certs
         params = {'reward_per_issue': 50.0, 'issues_per_user_month': 2.0, 'verification_quality': 0.9,
                   'growth_rate': 0, 'hypercert_sale_prob': 0.5, 'hypercert_avg_price': 1000.0, 'rng': np.random.default_rng(seed)}
@@ -193,9 +189,7 @@ def test_high_confidence_contributor_can_buy_hypercert():
     unsold_certs = [Hypercert(id=i, value_estimate=1000, created_at=0) for i in range(100)]
     any_sale = False
     for seed in range(10):
-        for h in unsold_certs:
-            h.sold = False
-        s = _make_state(phase=Phase.BOOTSTRAP, agents=agents, reserve=0)
+        s = _make_state(phase=Phase.BOOTSTRAP, supply=50_000, agents=agents, reserve=0)
         s['hypercert_portfolio'] = unsold_certs
         params = {'reward_per_issue': 50.0, 'issues_per_user_month': 2.0, 'verification_quality': 0.9,
                   'growth_rate': 0, 'hypercert_sale_prob': 0.5, 'hypercert_avg_price': 1000.0, 'rng': np.random.default_rng(seed)}
@@ -212,7 +206,7 @@ def test_low_confidence_impact_buyer_does_not_buy():
     agents = [Agent(id=i, agent_type=AgentType.IMPACT_BUYER, balance=100, confidence=0.2)
               for i in range(10)]
     unsold_certs = [Hypercert(id=i, value_estimate=1000, created_at=0) for i in range(10)]
-    s = _make_state(phase=Phase.BOOTSTRAP, agents=agents, reserve=0)
+    s = _make_state(phase=Phase.BOOTSTRAP, supply=50_000, agents=agents, reserve=0)
     s['hypercert_portfolio'] = unsold_certs
     params = {'reward_per_issue': 50.0, 'issues_per_user_month': 2.0, 'verification_quality': 0.9,
               'growth_rate': 0, 'hypercert_sale_prob': 0.5, 'hypercert_avg_price': 1000.0, 'rng': np.random.default_rng(42)}
@@ -290,8 +284,6 @@ def test_hypercert_prices_increase_with_maturity():
     result6 = agent_decisions(params, 1, [], s6)
 
     # Month 30 scenario — same setup but later
-    for h in unsold:
-        h.sold = False
     s30 = _make_state(phase=Phase.GROWTH, agents=agents, reserve=100_000)
     s30['hypercert_portfolio'] = sold_certs + unsold
     s30['timestep'] = 30
@@ -299,14 +291,11 @@ def test_hypercert_prices_increase_with_maturity():
     params30['rng'] = np.random.default_rng(42)
     result30 = agent_decisions(params30, 1, [], s30)
 
-    if result6['hypercert_fiat_sales'] > 0 and result30['hypercert_fiat_sales'] > 0:
-        # Count sold certs to get average price
-        sold_at_6 = sum(1 for h in s6['hypercert_portfolio'] if h.sold and h.sale_price > 0 and h.created_at == 5)
-        sold_at_30 = sum(1 for h in s30['hypercert_portfolio'] if h.sold and h.sale_price > 0 and h.created_at == 5)
-        if sold_at_6 > 0 and sold_at_30 > 0:
-            avg6 = result6['hypercert_fiat_sales'] / sold_at_6
-            avg30 = result30['hypercert_fiat_sales'] / sold_at_30
-            assert avg30 > avg6
+    assert result6['hc_sold_count'] == result30['hc_sold_count'] > 0
+    avg6 = result6['hypercert_fiat_sales'] / result6['hc_sold_count']
+    avg30 = result30['hypercert_fiat_sales'] / result30['hc_sold_count']
+    assert avg30 > avg6
+    assert not any(h.sold for h in unsold)
 
 
 def test_access_fee_only_fraction_pays():
@@ -340,28 +329,26 @@ def test_access_fee_amount_is_10():
 
 def test_desired_redemptions_tracked():
     """Policy output includes desired_redemptions separate from actual."""
-    panicker = Agent(id=0, agent_type=AgentType.PANICKER, balance=50_000, confidence=0.1,
+    panicker = Agent(id=0, agent_type=AgentType.PANICKER, balance=100_000, confidence=0.1,
                      panic_threshold=0.2, is_panicking=True)
     s = _make_state(phase=Phase.GROWTH, agents=[panicker], reserve=100_000)
     params = {'reward_per_issue': 50.0, 'issues_per_user_month': 2.0, 'verification_quality': 0.9,
               'growth_rate': 0, 'hypercert_sale_prob': 0.0, 'hypercert_avg_price': 1000.0, 'rng': np.random.default_rng(42)}
     result = agent_decisions(params, 1, [], s)
-    # Panicker wants to redeem full balance (50k) but the cap is
-    # 0.01 * reserve / exchange_rate = 0.01 * 100_000 / 0.1 = 10_000 CC
-    assert result['desired_redemptions'] >= result['redemptions']
+    # Thirty compounded daily caps cannot serve the full post-decay 99k CC.
+    assert result['desired_redemptions'] == 99_000
     assert result['desired_redemptions'] > result['redemptions']  # cap must be binding
 
 
 def test_panicking_non_panicker_tracks_full_desired_redemptions():
     """Panicking contributors should record what they wanted to redeem, not only what the cap served."""
-    contributor = Agent(id=0, agent_type=AgentType.CONTRIBUTOR, balance=50_000, confidence=0.1,
+    contributor = Agent(id=0, agent_type=AgentType.CONTRIBUTOR, balance=100_000, confidence=0.1,
                         panic_threshold=0.2, is_panicking=True)
     s = _make_state(phase=Phase.GROWTH, agents=[contributor], reserve=100_000)
     params = {'reward_per_issue': 50.0, 'issues_per_user_month': 2.0, 'verification_quality': 0.9,
               'growth_rate': 0, 'hypercert_sale_prob': 0.0, 'hypercert_avg_price': 1000.0, 'rng': np.random.default_rng(42)}
     result = agent_decisions(params, 1, [], s)
-    # Contributor wants to redeem almost all 50k balance, but the cap is
-    # 0.01 * reserve / exchange_rate = 0.01 * 100_000 / 0.1 = 10_000 CC.
+    assert result['desired_redemptions'] == 99_000
     assert result['desired_redemptions'] > result['redemptions']
 
 
@@ -369,7 +356,7 @@ def test_panicker_does_not_request_redemptions_during_bootstrap():
     """During bootstrap, agents know exchange is not open and don't queue redemption requests."""
     panicker = Agent(id=0, agent_type=AgentType.PANICKER, balance=500, confidence=0.1,
                      panic_threshold=0.2, is_panicking=True)
-    s = _make_state(phase=Phase.BOOTSTRAP, agents=[panicker], reserve=0)
+    s = _make_state(phase=Phase.BOOTSTRAP, supply=50_000, agents=[panicker], reserve=0)
     params = {'reward_per_issue': 50.0, 'issues_per_user_month': 2.0, 'verification_quality': 0.9,
               'growth_rate': 0, 'hypercert_sale_prob': 0.0, 'hypercert_avg_price': 1000.0, 'rng': np.random.default_rng(42)}
     result = agent_decisions(params, 1, [], s)

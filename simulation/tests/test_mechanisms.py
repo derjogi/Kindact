@@ -50,8 +50,11 @@ def test_apply_demurrage():
 
 def test_update_timestep():
     s = _make_state(timestep=5)
-    _, new_t = update_timestep({}, 1, [], s, {})
-    assert new_t == 6
+    progress = []
+    _, new_t = update_timestep({'_progress_cb': lambda *args: progress.append(args),
+                                '_total_timesteps': 12}, 2, [], s, {})
+    assert new_t == 5  # cadCAD has already advanced the clock after stage 1
+    assert progress == [(5, 12)]
 
 
 def test_exchange_rate_trend_affects_confidence():
@@ -90,10 +93,9 @@ def test_exchange_rate_trend_positive_raises_confidence():
 
 
 def test_redemption_success_rate_affects_confidence():
-    """Partial redemption (rate-limited) is a small positive signal, not negative."""
+    """A major redemption shortfall undermines confidence."""
     agent = Agent(id=0, agent_type=AgentType.CONTRIBUTOR, balance=100.0, confidence=0.6)
     # desired=10000 but only 1000 fulfilled → success_rate = 0.1
-    # Under new logic, any non-zero fulfillment is a positive signal
     signals = _make_input(
         new_agents_count=0, agent_updates=[],
         redemptions=1000, desired_redemptions=10000,
@@ -105,7 +107,7 @@ def test_redemption_success_rate_affects_confidence():
     )
     params = {'rng': np.random.default_rng(42)}
     _, new_agents = update_agents(params, 1, [], s, {})
-    assert new_agents[0].confidence >= 0.6
+    assert new_agents[0].confidence < 0.6
 
 
 def test_zero_redemption_fulfillment_drops_confidence():
@@ -219,7 +221,7 @@ def test_high_motivation_resists_dormancy():
 
 
 def test_agent_exits_after_prolonged_dormancy():
-    """Agents dormant for 3+ months should be removed."""
+    """Permanent exits stop acting but retain their decaying balances."""
     agent = Agent(id=0, agent_type=AgentType.CONTRIBUTOR, balance=10.0, confidence=0.05,
                   intrinsic_motivation=0.05, activity_level=0.01, months_dormant=2)
     signals = _make_input(new_agents_count=0, agent_updates=[], work_minting=0)
@@ -227,38 +229,22 @@ def test_agent_exits_after_prolonged_dormancy():
                     exchange_rate=0.01, r_target=1_000_000, _policy_signals=signals)
     params = {'rng': np.random.default_rng(42)}
     _, updated = update_agents(params, 1, [], s, {})
-    # months_dormant was 2, activity stays <0.1, increments to 3 → agent removed
-    assert len(updated) == 0
+    assert updated[0].exited
+    assert updated[0].activity_level == 0
+    assert updated[0].balance == 9.9
+    assert not agent.exited
 
 
-def test_redemption_queue_tracks_unfulfilled():
-    """When desired > actual, unfulfilled amount is queued."""
-    signals = {'desired_redemptions': 5000, 'redemptions': 1000}
-    s = _make_state(timestep=5, redemption_queue=[], _policy_signals=signals)
-    _, queue = update_redemption_queue({}, 1, [], s, {})
-    assert len(queue) == 1
-    assert queue[0]['amount'] == 4000
-    assert queue[0]['timestep'] == 5
+def test_redemption_queue_keeps_the_clearing_results():
+    queue = [{'agent_id': 7, 'timestep': 1, 'amount': 4000}]
+    s = _make_state(timestep=5, _policy_signals={'redemption_queue': queue})
+    assert update_redemption_queue({}, 2, [], s, {})[1] == queue
 
 
-def test_redemption_queue_empty_when_fully_served():
-    """No queue entry when all redemptions are fulfilled."""
-    signals = {'desired_redemptions': 1000, 'redemptions': 1000}
-    s = _make_state(timestep=5, redemption_queue=[], _policy_signals=signals)
-    _, queue = update_redemption_queue({}, 1, [], s, {})
-    assert len(queue) == 0
-
-
-def test_redemption_queue_expires_old_entries():
-    """Queue entries older than 3 months are removed."""
-    old_entries = [
-        {'timestep': 1, 'amount': 500},
-        {'timestep': 3, 'amount': 300},
-    ]
-    signals = {'desired_redemptions': 0, 'redemptions': 0}
-    s = _make_state(timestep=5, redemption_queue=old_entries, _policy_signals=signals)
-    _, queue = update_redemption_queue({}, 1, [], s, {})
-    # timestep 1 is 4 months ago (>= 3), should be expired
-    # timestep 3 is 2 months ago (< 3), should remain
-    assert len(queue) == 1
-    assert queue[0]['timestep'] == 3
+def test_phase_transition_uses_circulating_not_cumulative_supply():
+    s = _make_state(supply=99_999, total_minted=1_000_000, reserve_fiat=1_000_000)
+    assert update_phase({}, 2, [], s, {})[1] == Phase.BOOTSTRAP
+    s.update(supply=100_000)
+    assert update_phase({}, 2, [], s, {})[1] == Phase.MATURITY
+    s.update(reserve_fiat=999_999)
+    assert update_phase({}, 2, [], s, {})[1] == Phase.GROWTH

@@ -1,13 +1,23 @@
 ---
-status: planned
-created: '2026-04-02'
-tags: [cleanup, S7]
+status: complete
+created: 2026-04-02
 priority: low
+tags:
+- cleanup
+- S7
+created_at: 2026-12-28T06:29:58.847181294Z
+updated_at: 2026-12-28T06:45:02.457775878Z
+completed_at: 2026-12-28T06:45:02.457775878Z
+transitions:
+- status: in-progress
+  at: 2026-12-28T06:29:58.847181294Z
+- status: complete
+  at: 2026-12-28T06:45:02.457775878Z
 ---
 
 # Remove Demurrage Evasion Scenario
 
-> **Status**: planned · **Priority**: low · **Created**: 2026-04-02
+> **Status**: complete · **Priority**: low · **Created**: 2026-04-02
 
 ## Overview
 
@@ -17,17 +27,17 @@ Addresses red-team feedback point S7.
 
 ## Plan
 
-- [ ] Remove `demurrage_evasion` and `demurrage_evasion_end` event types from scenarios.py
-- [ ] Remove `evasion_pct` parameter from `apply_demurrage` in mechanisms.py
-- [ ] Remove `_demurrage_evasion_pct` param handling from update_agents
-- [ ] Remove `demurrage_evasion` scenario from SCENARIOS dict
-- [ ] Clean up any related tests
+- [x] Remove `demurrage_evasion` and `demurrage_evasion_end` event types from scenarios.py
+- [x] Remove `evasion_pct` parameter from `apply_demurrage` in mechanisms.py
+- [x] Remove `_demurrage_evasion_pct` param handling from update_agents
+- [x] Remove `demurrage_evasion` scenario from SCENARIOS dict
+- [x] Clean up any related tests
 
 ## Test
 
-- [ ] All remaining scenarios still pass
-- [ ] apply_demurrage no longer accepts evasion parameters
+- [x] All remaining scenarios still pass
+- [x] apply_demurrage no longer accepts evasion parameters
 
-## Notes
+## Outcome
 
-- The only "evasion" is exiting the system entirely — which is modeled by the churn spec (004).
+The exit_wave test lets members leave and request cash. Their remaining wallets and claims continue to decay. See [012](../012-simulator-reliability/README.md).

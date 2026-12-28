@@ -70,3 +70,31 @@ def test_save_and_load(tmp_path, monkeypatch):
     assert loaded.name == "test"
     assert loaded.population_mix == config.population_mix
     assert loaded.flux_schedule == config.flux_schedule
+
+
+def test_validation_and_canonical_order():
+    import pytest
+    for mix in ({}, {'contributor': -1}, {'contributor': float('nan')}, {'other': 1}):
+        with pytest.raises(ValueError):
+            AgentConfig(population_mix=mix)
+    for kwargs in (dict(name=' '), dict(disable_purchases=1), dict(flux_schedule='invalid'),
+                   dict(flux_schedule=[{}]), dict(flux_schedule=[dict(month=-1, weights={})])):
+        with pytest.raises(ValueError):
+            AgentConfig(**kwargs)
+    entry = dict(month=3, weights={'merchant': 7})
+    with pytest.raises(ValueError):
+        AgentConfig(flux_schedule=[entry, entry])
+    config = AgentConfig(population_mix={'merchant': 1, 'contributor': 3},
+                         flux_schedule=[entry, dict(month=1, weights={'panicker': 2})])
+    assert list(config.population_mix) == ['contributor', 'merchant']
+    assert config.population_mix['contributor'] == .75
+    assert config.get_inflow_weights(2)['panicker'] == .5
+
+
+def test_local_config_names_only(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.setattr("kindact_sim.agent_config.CONFIGS_DIR", tmp_path)
+    for filename in ['../bad.json', 'bad.txt', '/bad.json', r'bad\file.json']:
+        with pytest.raises(ValueError):
+            AgentConfig().save(filename)
+    assert AgentConfig.list_saved() == []

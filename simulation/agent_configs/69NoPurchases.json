@@ -1,5 +1,6 @@
 {
   "name": "69NoPurchases",
+  "disable_purchases": true,
   "population_mix": {
     "contributor": 0.2,
     "merchant": 0.1,

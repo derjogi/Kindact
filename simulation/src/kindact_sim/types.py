@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 
 
@@ -26,7 +26,7 @@ class Agent:
     panic_threshold: float = 0.2
     is_panicking: bool = False
     months_holding: int = 0
-    total_earned: float = 0.0
+    total_earned: float = 0.0  # CC rewards, including successful fraud attempts
     total_redeemed: float = 0.0
     intrinsic_motivation: float = 0.5
     acceptance_willingness: float = 0.5
@@ -38,12 +38,27 @@ class Agent:
     # different exchange rates instead of all flipping at one fixed threshold.
     holding_horizon: float = 6.0
     risk_tolerance: float = 0.5
+    # Retired wallets still decay and any outstanding claims remain payable.
+    exited: bool = False
+    fiat_spent: float = 0.0  # Lifetime speculator purchases from reserve (USD)
+    fiat_redeemed: float = 0.0
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, frozen=True)
 class Hypercert:
+    """One verified work item. A sale replaces this record in the new snapshot."""
     id: int
     value_estimate: float
     created_at: int
     sold: bool = False
     sale_price: float = 0.0
+    work_id: int | None = None
+    implementer_id: int | None = None
+    sold_at: int | None = None
+    channel: str | None = None
+    buyer_id: int | None = None
+    sale_cc: float = 0.0
+
+    def __deepcopy__(self, memo):
+        # Immutable fields allow cadCAD snapshots to share unsold records.
+        return self

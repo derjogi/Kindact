@@ -15,15 +15,15 @@ def test_genesis_state_structure():
 
 
 def test_phase_bootstrap():
-    assert compute_phase(total_minted=50_000, reserve_fiat=0, r_target=1_000_000) == Phase.BOOTSTRAP
+    assert compute_phase(supply=50_000, reserve_fiat=0, r_target=1_000_000) == Phase.BOOTSTRAP
 
 
 def test_phase_growth():
-    assert compute_phase(total_minted=150_000, reserve_fiat=500_000, r_target=1_000_000) == Phase.GROWTH
+    assert compute_phase(supply=150_000, reserve_fiat=500_000, r_target=1_000_000) == Phase.GROWTH
 
 
 def test_phase_maturity():
-    assert compute_phase(total_minted=150_000, reserve_fiat=1_000_000, r_target=1_000_000) == Phase.MATURITY
+    assert compute_phase(supply=150_000, reserve_fiat=1_000_000, r_target=1_000_000) == Phase.MATURITY
 
 
 def test_backing_ratio_zero_supply():
@@ -47,3 +47,17 @@ def test_exchange_rate_at_target():
 def test_exchange_rate_mid_range():
     e = compute_exchange_rate(reserve=500_000, supply=1_000_000, r_target=1_000_000)
     assert abs(e - 0.625) < 0.01
+
+
+def test_rate_above_par_before_maturity_uses_documented_curve():
+    assert compute_exchange_rate(500_000, 250_000, 1_000_000) == 1.75
+    assert compute_exchange_rate(1_000_000, 250_000, 1_000_000) == 1.0
+
+
+def test_exchange_open_requires_supply_and_backing():
+    from kindact_sim.state import exchange_open
+    assert not exchange_open(99_999, 1_000_000)
+    assert not exchange_open(100_000, 4_999)
+    assert exchange_open(100_000, 5_000)
+    assert not exchange_open(100_000, 5_000, reserve_floor=.06)
+    assert not exchange_open(100_000, 0, reserve_floor=0)

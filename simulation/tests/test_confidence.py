@@ -14,10 +14,11 @@ def test_confidence_drops_with_zero_redemptions():
     assert new_conf < 0.5
 
 
-def test_partial_redemption_is_positive():
+def test_redemption_shortfall_is_proportional():
     a = Agent(id=0, agent_type=AgentType.CONTRIBUTOR, confidence=0.5)
     new_conf = update_confidence(a, exchange_rate_trend=0.0, redemption_success_rate=0.3, months_holding=1)
-    assert new_conf >= 0.5
+    assert update_confidence(a, 0, 0, 1) < new_conf < 0.5
+    assert 0.5 < update_confidence(a, 0, 0.7, 1) < update_confidence(a, 0, 1, 1)
 
 
 def test_confidence_clamped_to_0_1():

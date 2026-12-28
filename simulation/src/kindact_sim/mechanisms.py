@@ -1,65 +1,66 @@
+"""cadCAD state updates. Stage 1 books flows, stage 2 closes individual wallets."""
+from collections import Counter
 import copy
-import numpy as np
+from math import fsum, isclose, isfinite
+
 from kindact_sim.types import Agent, AgentType, Hypercert, Phase
 from kindact_sim.state import compute_exchange_rate, compute_phase, make_agents_from_weights
 from kindact_sim.confidence import update_confidence
+from kindact_sim.policies import _get_run_rng
 
 
-def apply_demurrage(agents: list[Agent], rate: float, evasion_pct: float = 0.0,
-                    rng: np.random.Generator | None = None) -> list[Agent]:
-    new_agents = []
-    evading_ids = set()
-    if evasion_pct > 0 and rng is not None:
-        n_evading = int(len(agents) * evasion_pct)
-        evading_ids = set(rng.choice([a.id for a in agents], size=min(n_evading, len(agents)), replace=False))
+def apply_demurrage(agents: list[Agent], rate: float) -> list[Agent]:
+    """All balances, including exits and pending claims, decay exactly once."""
+    updated = []
     for a in agents:
-        new_a = copy.copy(a)
-        if a.id not in evading_ids:
-            new_a.balance = a.balance * (1 - rate)
-        new_agents.append(new_a)
-    return new_agents
+        wallet = copy.copy(a)
+        wallet.balance *= 1 - rate
+        updated.append(wallet)
+    return updated
+
+
+def _minted(flows):
+    return fsum(flows.get(key, 0) for key in ('work_minting', 'fraud_minting', 'reserve_mint_cc'))
+
+
+def _burned(s, flows):
+    return fsum([s['supply'] * s['demurrage_rate'], flows.get('access_fee_burn', 0),
+                 flows.get('transaction_fee_burn', 0), flows.get('hypercert_cc_burn', 0),
+                 flows.get('redemptions', 0)])
+
+
+def _stock(name, value):
+    if not isfinite(value) or value < -1e-8:
+        raise ArithmeticError(f"Invalid {name}: {value}")
+    return name, max(0.0, value)  # tolerate roundoff on exact depletion
 
 
 def update_supply(_params, substep, sH, s, _input, **kwargs):
-    supply = s['supply']
-    demurrage = s['demurrage_rate']
-    new_supply = (
-        supply * (1 - demurrage)
-        + _input.get('work_minting', 0)
-        + _input.get('fraud_minting', 0)
-        + _input.get('reserve_mint_cc', 0)
-        - _input.get('access_fee_burn', 0)
-        - _input.get('redemptions', 0)
-    )
-    return ('supply', max(0, new_supply))
+    return _stock('supply', fsum([s['supply'], _minted(_input), -_burned(s, _input)]))
 
 
 def update_reserve(_params, substep, sH, s, _input, **kwargs):
-    reserve = s['reserve_fiat']
-    exchange_rate = s['exchange_rate']
-    new_reserve = (
-        reserve
-        + _input.get('reserve_purchases', 0)
-        + _input.get('hypercert_fiat_sales', 0)
-        - _input.get('redemptions', 0) * exchange_rate
-    )
-    return ('reserve_fiat', max(0, new_reserve))
+    # The daily quote changes after each payout. Never reprice all fills at
+    # the month's initial quote. Single-price callers can omit the fiat field.
+    out = _input.get('reserve_out_redemptions', _input.get('redemptions', 0) * s['exchange_rate'])
+    return _stock('reserve_fiat', fsum([s['reserve_fiat'], _input.get('reserve_purchases', 0),
+                                         _input.get('hypercert_fiat_sales', 0), -out]))
 
 
 def update_exchange_rate(_params, substep, sH, s, _input, **kwargs):
-    supply = s['supply']
-    reserve = s['reserve_fiat']
-    r_target = s['r_target']
-    return ('exchange_rate', compute_exchange_rate(reserve, supply, r_target))
+    return 'exchange_rate', compute_exchange_rate(s['reserve_fiat'], s['supply'], s['r_target'])
 
 
 def update_phase(_params, substep, sH, s, _input, **kwargs):
-    total_minted = s['total_minted'] + _input.get('work_minting', 0) + _input.get('fraud_minting', 0)
-    return ('phase', compute_phase(total_minted, s['reserve_fiat'], s['r_target']))
+    return 'phase', compute_phase(s['supply'], s['reserve_fiat'], s['r_target'])
 
 
 def update_total_minted(_params, substep, sH, s, _input, **kwargs):
-    return ('total_minted', s['total_minted'] + _input.get('work_minting', 0) + _input.get('fraud_minting', 0))
+    return 'total_minted', s['total_minted'] + _minted(_input)
+
+
+def update_total_burned(_params, substep, sH, s, _input, **kwargs):
+    return 'total_burned', s['total_burned'] + _burned(s, _input)
 
 
 def update_total_issues(_params, substep, sH, s, _input, **kwargs):
@@ -97,238 +98,195 @@ def update_reward_multiplier(_params, substep, sH, s, _input, **kwargs):
     return ('reward_multiplier', new_m)
 
 
-def update_total_burned(_params, substep, sH, s, _input, **kwargs):
-    burned = _input.get('access_fee_burn', 0) + _input.get('redemptions', 0)
-    demurrage_burn = s['supply'] * s['demurrage_rate']
-    return ('total_burned', s['total_burned'] + burned + demurrage_burn)
+def _update_participation(a, earned, merchant_density, rate, trend, success):
+    a.months_holding = a.months_holding + 1 if a.balance > 0 else 0
+    a.confidence = update_confidence(a, trend, success, a.months_holding)
+    a.is_panicking = a.confidence < a.panic_threshold
+    a.acceptance_willingness = max(0.0, min(1.0,
+        0.35 * a.intrinsic_motivation + 0.25 * min(1.0, rate * 2)
+        + 0.20 * merchant_density + 0.20 * a.confidence
+    ))
+    activity_delta = (
+        0.35 * (a.confidence - 0.5)
+        + 0.25 * (0.3 if earned > 0 else -0.1)
+        + 0.25 * (a.intrinsic_motivation - 0.5)
+        + 0.15 * (a.activity_level - 0.5)
+    )
+    a.activity_level = max(0.0, min(1.0, a.activity_level + activity_delta * 0.1))
+    a.months_dormant = a.months_dormant + 1 if a.activity_level < 0.1 else 0
+    a.exited = a.months_dormant >= 3
+
+
+def _verify_wallets(agents, s):
+    if any(not isfinite(a.balance) or a.balance < 0 for a in agents):
+        raise ArithmeticError("Negative or non-finite CC balance")
+    balance = fsum(a.balance for a in agents)
+    net = s['total_minted'] - s['total_burned']
+    for value in (balance, net):
+        if not isclose(value, s['supply'], rel_tol=1e-11, abs_tol=1e-7):
+            raise ArithmeticError(f"CC ledger mismatch: wallets={balance}, net={net}, supply={s['supply']}")
 
 
 def update_agents(_params, substep, sH, s, _input, **kwargs):
-    rng: np.random.Generator = _params.get('rng', np.random.default_rng())
-    evasion_pct = _params.get('_demurrage_evasion_pct', 0.0)
-    agents = apply_demurrage(s['agents'], s['demurrage_rate'], evasion_pct=evasion_pct, rng=rng)
-
-    # Policy signals are stored in state by the first PSUB block
-    signals = s.get('_policy_signals', {})
-    updates = {aid: delta for aid, delta in signals.get('agent_updates', [])}
-    for a in agents:
-        if a.id in updates:
-            a.balance = max(0, a.balance + updates[a.id])
-        a.months_holding += 1
-
-    # Compute relative exchange rate trend (percentage change)
-    new_rate = compute_exchange_rate(s['reserve_fiat'], s['supply'], s['r_target'])
-    old_rate = s['exchange_rate']
-    if old_rate > 0.001:
-        exchange_rate_trend = (new_rate - old_rate) / old_rate
+    signals = s['_policy_signals']
+    # The clearing policy already debited decay and locked claims. Use its
+    # exact closing balances to preserve even small residual claims.
+    closing = signals.get('closing_balances')
+    if closing is None:
+        agents = apply_demurrage(s['agents'], s['demurrage_rate'])
+        updates = dict(signals.get('agent_updates', []))
+        for a in agents:
+            a.balance += updates.get(a.id, 0.0)
     else:
-        exchange_rate_trend = 0.0
+        agents = [copy.copy(a) for a in s['agents']]
+        for a in agents:
+            a.balance = closing[a.id]
 
-    # Compute redemption success rate from desired vs actual
-    desired = signals.get('desired_redemptions', 0)
-    actual = signals.get('redemptions', 0)
-    success_rate = None if desired == 0 else actual / desired
+    rate = compute_exchange_rate(s['reserve_fiat'], s['supply'], s['r_target'])
+    old = s['exchange_rate']
+    trend = (rate - old) / old if old > 0.001 else 0.0
+    desired = signals.get('desired_redemptions', 0.0)
+    actual = signals.get('redemptions', 0.0)
+    success = actual / desired if desired > 0 else None
+    average_price = signals.get('reserve_out_redemptions', 0.0) / actual if actual else 0.0
 
+    active = [a for a in agents if not a.exited and a.activity_level >= 0.1]
+    accepting = sum(a.agent_type == AgentType.MERCHANT and a.acceptance_willingness > 0.3
+                    for a in active)
+    density = accepting / len(active) if active else 0.0
     for a in agents:
-        a.confidence = update_confidence(a, exchange_rate_trend, success_rate, a.months_holding)
-        a.is_panicking = a.confidence < a.panic_threshold
-
-    # Compute acceptance_willingness for each agent
-    n_agents = len(agents)
-    n_accepting = sum(1 for a in agents if a.acceptance_willingness > 0.3)
-    merchant_density = n_accepting / n_agents if n_agents > 0 else 0.0
-    new_rate = compute_exchange_rate(s['reserve_fiat'], s['supply'], s['r_target'])
-    exchange_rate_signal = min(1.0, new_rate * 2)  # 0 at rate=0, saturates at rate=0.5+
-
-    for a in agents:
-        a.acceptance_willingness = max(0.0, min(1.0,
-            0.35 * a.intrinsic_motivation
-            + 0.25 * exchange_rate_signal
-            + 0.20 * merchant_density
-            + 0.20 * a.confidence
-        ))
-
-    # Update activity_level based on confidence, earnings, and motivation
-    earned_this_step = signals.get('work_minting', 0)
-    has_earnings = earned_this_step > 0
-    for a in agents:
-        earned_signal = 0.3 if (has_earnings and a.agent_type in (AgentType.CONTRIBUTOR, AgentType.PANICKER)) else -0.1
-        activity_delta = (
-            0.35 * (a.confidence - 0.5)
-            + 0.25 * earned_signal
-            + 0.25 * (a.intrinsic_motivation - 0.5)
-            + 0.15 * (a.activity_level - 0.5)
-        )
-        a.activity_level = max(0.0, min(1.0, a.activity_level + activity_delta * 0.1))
-
-        # Track dormancy
-        if a.activity_level < 0.1:
-            a.months_dormant += 1
-        else:
-            a.months_dormant = 0
-
-    # Remove agents who have been dormant for 3+ consecutive months (exit)
-    # Their balance decays via demurrage but effectively leaves circulation
-    agents = [a for a in agents if a.months_dormant < 3]
+        earned = signals.get('earnings', {}).get(a.id, 0.0)
+        redeemed = signals.get('redemption_fills', {}).get(a.id, 0.0)
+        a.total_earned += earned
+        a.total_redeemed += redeemed
+        a.fiat_redeemed += redeemed * average_price
+        a.fiat_spent += signals.get('purchases', {}).get(a.id, 0.0)
+        if a.id in signals.get('shocked', ()):
+            a.confidence *= 0.3
+        if not a.exited:
+            _update_participation(a, earned, density, rate, trend, success)
+        if a.exited or a.id in signals.get('leaving', ()):
+            a.exited = True
+            a.activity_level = 0.0
+            a.is_panicking = False
 
     n_new = signals.get('new_agents_count', 0)
-    if n_new > 0:
-        max_id = max((a.id for a in agents), default=-1)
-        agent_config = _params.get('_agent_config')
-        if agent_config is not None:
-            inflow_weights = agent_config.get_inflow_weights(s['timestep'])
-        else:
-            from kindact_sim.agent_config import DEFAULT_POPULATION_MIX
-            inflow_weights = DEFAULT_POPULATION_MIX
-        # Later joiners have lower intrinsic motivation
-        phase = s['phase']
-        if phase == Phase.BOOTSTRAP:
-            m_alpha, m_beta = 5.0, 2.0    # idealists
-        elif phase == Phase.GROWTH:
-            m_alpha, m_beta = 3.0, 3.0    # mixed
-        else:
-            m_alpha, m_beta = 2.0, 4.0    # need monetary incentive
-        new_agents = make_agents_from_weights(
-            n_new, inflow_weights, rng, start_id=max_id + 1,
-            motivation_alpha=m_alpha, motivation_beta=m_beta,
-        )
-        agents.extend(new_agents)
-    return ('agents', agents)
+    if n_new:
+        from kindact_sim.agent_config import DEFAULT_POPULATION_MIX
+        config = _params.get('_agent_config')
+        weights = config.get_inflow_weights(s['timestep']) if config else DEFAULT_POPULATION_MIX
+        phase = compute_phase(s['supply'], s['reserve_fiat'], s['r_target'])
+        alpha, beta = {Phase.BOOTSTRAP: (5, 2), Phase.GROWTH: (3, 3), Phase.MATURITY: (2, 4)}[phase]
+        agents.extend(make_agents_from_weights(
+            n_new, weights, _get_run_rng(_params, s), start_id=max((a.id for a in agents), default=-1) + 1,
+            motivation_alpha=alpha, motivation_beta=beta))
+    if closing is not None:
+        _verify_wallets(agents, s)
+    return 'agents', agents
 
 
 def update_hypercerts(_params, substep, sH, s, _input, **kwargs):
-    rng: np.random.Generator = _params.get('rng', np.random.default_rng())
     portfolio = list(s['hypercert_portfolio'])
-    work_minted = _input.get('work_minting', 0)
-    n_new = int(work_minted / 100)
-    max_id = max((h.id for h in portfolio), default=-1)
-    for i in range(n_new):
-        portfolio.append(Hypercert(
-            id=max_id + 1 + i,
-            value_estimate=float(rng.uniform(500, 2000)),
-            created_at=s['timestep'],
-        ))
-    return ('hypercert_portfolio', portfolio)
+    for idx, sale in _input.get('sold_hypercerts', {}).items():
+        if portfolio[idx].sold or portfolio[idx].id != sale.id or not sale.sold:
+            raise ValueError("Invalid Hypercert sale")
+        portfolio[idx] = sale
+    count = _input.get('issues_created_count', 0)
+    workers = _input.get('verified_workers', [None] * count)
+    if count != len(workers):
+        raise ValueError("Each verified work item needs one credential")
+    next_id = max((h.id for h in portfolio), default=-1) + 1
+    for i, worker in enumerate(workers, start=next_id):
+        # No booked asset value until a buyer pays. The credential ID also
+        # identifies the simulated work item, independently of its reward.
+        portfolio.append(Hypercert(id=i, work_id=i, implementer_id=worker,
+                                   value_estimate=0.0, created_at=s['timestep'] + 1))
+    return 'hypercert_portfolio', portfolio
 
 
 def update_redemption_queue(_params, substep, sH, s, _input, **kwargs):
-    signals = s.get('_policy_signals', {})
-    desired = signals.get('desired_redemptions', 0)
-    actual = signals.get('redemptions', 0)
-    unfulfilled = max(0, desired - actual)
-    queue = list(s['redemption_queue'])
-    if unfulfilled > 0:
-        queue.append({'timestep': s['timestep'], 'amount': unfulfilled})
-    # Expire entries older than 3 months
-    queue = [e for e in queue if s['timestep'] - e['timestep'] < 3]
-    return ('redemption_queue', queue)
+    return 'redemption_queue', s['_policy_signals']['redemption_queue']
 
 
 def store_policy_signals(_params, substep, sH, s, _input, **kwargs):
-    """Store first-block policy signals so the second block can access them."""
-    return ('_policy_signals', dict(_input))
+    """Retain the fields needed by stage 2, without duplicating inventory."""
+    keys = ('closing_balances', 'desired_redemptions', 'redemptions', 'reserve_out_redemptions',
+            'redemption_fills', 'earnings', 'purchases', 'shocked', 'leaving',
+            'new_agents_count', 'redemption_queue', 'transfers', 'whale_id', 'whale_transfers')
+    return '_policy_signals', {key: _input[key] for key in keys}
 
 
 def update_timestep(_params, substep, sH, s, _input, **kwargs):
-    new_t = s['timestep'] + 1
+    # cadCAD advances its one-based clock between the two update blocks.
+    t = s['timestep']
     cb = _params.get('_progress_cb')
     if cb is not None:
-        cb(new_t, _params.get('_total_timesteps', new_t))
-    return ('timestep', new_t)
+        cb(t, _params.get('_total_timesteps', t))
+    return 'timestep', t
 
 
-def _build_event_entry(_params, s, _input):
-    """Build the per-timestep event log entry (shared by mechanism and external collector)."""
-    t = s['timestep']
+def _build_event_entry(_params, s, flows):
+    """Record unrounded flows so the event log also serves as a ledger."""
+    supply = update_supply(_params, 1, [], s, flows)[1]
+    reserve = update_reserve(_params, 1, [], s, flows)[1]
+    phase = compute_phase(supply, reserve, s['r_target'])
+    members = [a for a in s['agents'] if not a.exited]
+    panicking = flows['panicking']
+    confidences = [a.confidence * (0.3 if a.id in flows['shocked'] else 1) for a in members]
 
-    # --- Phase transition detection ---
-    old_phase = s['phase']
-    new_minted = s['total_minted'] + _input.get('work_minting', 0) + _input.get('fraud_minting', 0)
-    new_reserve = s['reserve_fiat'] + _input.get('reserve_purchases', 0) + _input.get('hypercert_fiat_sales', 0) - _input.get('redemptions', 0) * s['exchange_rate']
-    new_phase = compute_phase(new_minted, max(0, new_reserve), s['r_target'])
+    fields = ('work_minting', 'fraud_minting', 'reserve_mint_cc', 'demurrage_burn',
+              'access_fee_burn', 'transaction_fee_burn', 'hypercert_cc_burn',
+              'trade_volume_cc', 'trade_count', 'desired_redemptions', 'new_redemptions',
+              'redemptions', 'redemption_days', 'floor_paused', 'queue_decay',
+              'reserve_out_redemptions', 'hc_sold_count', 'hc_sold_total', 'hc_market_sales',
+              'hc_community_sales', 'reserve_in_market', 'reserve_in_community',
+              'whale_dump', 'whale_requested_cc', 'whale_redeemed_cc', 'confidence_shock',
+              'exit_requests')
+    entry = {k: flows[k] for k in fields}
+    entry.update({
+        'timestep': s['timestep'] + 1, 'event': 'step_summary', 'phase': phase.value,
+        'n_agents': len(members), 'new_joined': flows['new_agents_count'],
+        'n_dormant': sum(a.activity_level < 0.1 for a in members),
+        'agent_types': dict(Counter(a.agent_type.value for a in members)),
+        'avg_confidence': fsum(confidences) / len(members) if members else 0.0,
+        'confidence_min': min(confidences, default=0.0),
+        'confidence_max': max(confidences, default=0.0),
+        'n_panicking': len(panicking),
+        'panicking_by_type': dict(Counter(a.agent_type.value for a in members if a.id in panicking)),
+        'supply_before': s['supply'], 'supply_after': supply,
+        'reserve_before': s['reserve_fiat'], 'reserve_after': reserve,
+        'reserve_delta': fsum([flows['reserve_purchases'], flows['hypercert_fiat_sales'],
+                               -flows['reserve_out_redemptions']]),
+        'reserve_in_purchases': flows['reserve_purchases'],
+        'reserve_in_hypercerts': flows['hypercert_fiat_sales'],
+        'unfulfilled_redemptions': fsum(e['amount'] for e in flows['redemption_queue']),
+        'reward_multiplier': s.get('reward_multiplier', 1.0),
+        'issues_created': flows['issues_created_count'],
+        'hc_issued_count': flows['issues_created_count'],
+        'effective_issue_rate': flows['_effective_issue_rate'],
+    })
 
-    # --- Build detailed timestep summary ---
-    work_minting = _input.get('work_minting', 0)
-    fraud_minting = _input.get('fraud_minting', 0)
-    access_fee_burn = _input.get('access_fee_burn', 0)
-    redemptions = _input.get('redemptions', 0)
-    desired_redemptions = _input.get('desired_redemptions', 0)
-    reserve_purchases = _input.get('reserve_purchases', 0)
-    hypercert_fiat_sales = _input.get('hypercert_fiat_sales', 0)
-    new_agents_count = _input.get('new_agents_count', 0)
-
-    n_agents = len(s['agents'])
-    supply = s['supply']
-    reserve = s['reserve_fiat']
-
-    # Reserve change breakdown
-    reserve_delta = reserve_purchases + hypercert_fiat_sales - redemptions * s['exchange_rate']
-
-    entry = {
-        'timestep': t,
-        'event': 'step_summary',
-        'phase': new_phase.value,
-        # Population
-        'n_agents': n_agents,
-        'new_joined': new_agents_count,
-        'n_dormant': _input.get('_n_dormant', 0),
-        # Confidence
-        'avg_confidence': sum(a.confidence for a in s['agents']) / n_agents if n_agents > 0 else 0,
-        'confidence_min': _input.get('_confidence_min', 0),
-        'confidence_max': _input.get('_confidence_max', 0),
-        # Panic
-        'n_panicking': _input.get('_n_panicking_total', 0),
-        'panicking_by_type': _input.get('_type_panicking', {}),
-        # Monetary flows
-        'work_minting': round(work_minting, 2),
-        'fraud_minting': round(fraud_minting, 2),
-        'access_fee_burn': round(access_fee_burn, 2),
-        'redemptions': round(redemptions, 2),
-        'desired_redemptions': round(desired_redemptions, 2),
-        'unfulfilled_redemptions': round(max(0, desired_redemptions - redemptions), 2),
-        # Reserve
-        'reserve_before': round(reserve, 2),
-        'reserve_delta': round(reserve_delta, 2),
-        'reserve_in_purchases': round(reserve_purchases, 2),
-        'reserve_in_hypercerts': round(hypercert_fiat_sales, 2),
-        'reserve_out_redemptions': round(redemptions * s['exchange_rate'], 2),
-        # Supply
-        'supply_before': round(supply, 2),
-        # Reward ratchet
-        'reward_multiplier': round(s.get('reward_multiplier', 1.0), 4),
-        # Hypercerts
-        'hc_sold_count': _input.get('_hc_sold_count', 0),
-        # Issue creation
-        'issues_created': _input.get('issues_created_count', 0),
-        'effective_issue_rate': _input.get('_effective_issue_rate', 0),
-        # Agent type breakdown
-        'agent_types': _input.get('_type_counts', {}),
-    }
-
-    # Notable events as separate entries
     notable = []
-    if new_phase != old_phase:
-        notable.append(f'Phase transition: {old_phase.value} → {new_phase.value}')
-    exchange_open = new_phase != Phase.BOOTSTRAP and reserve >= 100_000
-    if exchange_open and supply > 0 and reserve / supply < 0.05:
-        notable.append(f'⚠️ Reserve floor hit (backing {reserve/supply:.1%} < 5%)')
-    if _input.get('_confidence_shock_applied'):
-        notable.append('🔴 Confidence shock (bank run event)')
-    if _input.get('_whale_dump_applied'):
-        notable.append('🐋 Whale dump event')
-    if exchange_open and desired_redemptions > 0 and redemptions < desired_redemptions * 0.5:
-        notable.append(f'⚠️ Redemption bottleneck: only {redemptions:.0f} of {desired_redemptions:.0f} desired fulfilled')
-    if fraud_minting > work_minting * 0.1 and fraud_minting > 0:
-        notable.append(f'🚨 Significant fraud: {fraud_minting:.0f} $CC fraudulently minted ({fraud_minting/max(1,work_minting):.0%} of work minting)')
-    if hypercert_fiat_sales > 0:
-        notable.append(f'💰 Hypercert sales: ${hypercert_fiat_sales:,.0f} ({_input.get("_hc_sold_count", 0)} sold)')
-
+    if phase != s['phase']:
+        notable.append(f"Phase transition {s['phase'].value} → {phase.value}")
+    if entry['floor_paused']:
+        notable.append("Cash-outs paused at the backing floor")
+    if entry['confidence_shock']:
+        notable.append("Confidence shock (bank run event)")
+    if entry['whale_dump']:
+        notable.append(f"Whale dump requested {entry['whale_requested_cc']:,.0f} CC")
+    if entry['exit_requests']:
+        notable.append(f"Exit wave of {entry['exit_requests']} members")
+    if entry['unfulfilled_redemptions'] > 0:
+        notable.append(f"{entry['unfulfilled_redemptions']:,.0f} CC awaiting redemption")
+    if entry['fraud_minting'] > 0.1 * entry['work_minting']:
+        notable.append(f"Significant fraud of {entry['fraud_minting']:,.0f} CC")
+    if entry['hc_sold_count']:
+        notable.append(f"{entry['hc_sold_count']} Hypercerts sold for "
+                       f"${entry['reserve_in_hypercerts']:,.0f} and {entry['hypercert_cc_burn']:,.0f} CC")
     entry['notable_events'] = notable
     return entry
 
 
 def update_events_log(_params, substep, sH, s, _input, **kwargs):
-    entry = _build_event_entry(_params, s, _input)
-    # Only store the current step's entry in cadCAD state (not the full history).
-    # The full log is reassembled from per-row entries in run_simulation().
-    return ('events_log', [entry])
+    return 'events_log', [_build_event_entry(_params, s, _input)]

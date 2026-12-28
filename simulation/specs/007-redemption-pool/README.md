@@ -1,63 +1,43 @@
 ---
-status: planned
-created: '2026-04-02'
-tags: [realism, fairness, S8]
+status: complete
+created: 2026-04-02
 priority: medium
+tags:
+- realism
+- fairness
+- S8
+created_at: 2026-12-28T06:29:40.955697236Z
+updated_at: 2026-12-28T06:45:02.461217664Z
+completed_at: 2026-12-28T06:45:02.461217664Z
+transitions:
+- status: in-progress
+  at: 2026-12-28T06:29:40.955697236Z
+- status: complete
+  at: 2026-12-28T06:45:02.461217664Z
 ---
 
 # Redemption Pool (Pro-Rata Distribution)
 
-> **Status**: planned · **Priority**: medium · **Created**: 2026-04-02
-
-## Overview
-
-Currently, agents are processed sequentially in list order when redeeming. Agents earlier in the list consume the daily cap; later agents get nothing. This is unfair and unrealistic.
-
-Replace with a pool model: all agents declare desired redemptions, then the available cap is distributed pro-rata.
-
-Addresses red-team feedback point S8.
+> **Status**: complete · **Priority**: medium · **Created**: 2026-04-02
 
 ## Design
 
-### Two-Pass Approach
+Pool requests by owner before paying any claimant. Each morning recheck the supply threshold and backing floor, then pay the lesser of outstanding demand at the current quote or the allowed fraction of cash. Reprice the next day. All requests in a month enter together. Apply the common fill fraction and average price to each claimant. See [012](../012-simulator-reliability/README.md).
 
-**Pass 1** (in agent_decisions): Collect all desired redemptions into a list of `(agent_id, desired_amount)`. Do NOT subtract from balances yet.
-
-**Pass 2** (new helper or at end of policy): 
-```python
-total_desired = sum(desired for _, desired in redemption_requests)
-monthly_cap = 0.30 * reserve  # 1% daily × ~30 days
-if total_desired <= monthly_cap:
-    # Everyone gets what they want
-    actual = {aid: desired for aid, desired in redemption_requests}
-else:
-    # Pro-rata: everyone gets the same fraction
-    ratio = monthly_cap / total_desired
-    actual = {aid: desired * ratio for aid, desired in redemption_requests}
-```
-
-Each agent's balance update then uses their actual redemption amount.
-
-### Redemption Queue
-
-Unfulfilled amounts (the portion not redeemed) go into the redemption_queue as before, but now tracked per-agent so they get priority in the next month (optional: simple FIFO queue vs. continuous pro-rata).
+The original 30% approximation mixed dollars with CC and ignored shrinking cash. With 30 full days and no inflows, 1 − 0.99³⁰ releases about 26.03% of opening dollars. An earlier gate closure reduces that amount. Unfilled CC stay locked in the wallet and decay with it. Old claims share capacity with new ones.
 
 ## Plan
 
-- [ ] Refactor agent_decisions to collect redemption requests in pass 1 (no immediate deduction)
-- [ ] Implement pro-rata distribution after all agents have declared
-- [ ] Update agent_updates with actual redemption amounts
-- [ ] Adjust daily_redeem_cap → monthly equivalent (0.30 * reserve)
-- [ ] Update redemption_queue to track pro-rata shortfalls
-- [ ] Update tests
+- [x] Refactor agent_decisions to collect redemption requests in pass 1 (no immediate deduction)
+- [x] Implement pro-rata distribution after all agents have declared
+- [x] Update agent_updates with actual redemption amounts
+- [x] Apply the daily cash cap and reprice after each payout
+- [x] Update redemption_queue to track pro-rata shortfalls
+- [x] Update tests
 
 ## Test
 
-- [ ] When total desired < cap, all agents get full redemption
-- [ ] When total desired > cap, all agents get proportionally reduced amounts
-- [ ] No agent gets zero while another gets full amount (the old bug)
-- [ ] Bank run scenario: cap is distributed evenly across many panicking agents
-
-## Notes
-
-- This is a structural fix that makes bank-run dynamics more realistic: everyone gets a haircut, rather than some getting 100% and others 0%.
+- [x] When total desired < cap, all agents get full redemption
+- [x] When total desired > cap, all agents get proportionally reduced amounts
+- [x] No agent gets zero while another gets full amount (the old bug)
+- [x] Bank run scenario: cap is distributed evenly across many panicking agents

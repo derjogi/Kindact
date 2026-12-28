@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from kindact_sim.types import Phase
+from kindact_sim.state import exchange_open
 
 
 @dataclass
@@ -15,80 +15,90 @@ class ScenarioConfig:
     description: str = ""
 
 
-def _check_condition(condition: str, state: dict) -> bool:
-    """Evaluate a named condition against current simulation state."""
-    if condition == 'exchange_open':
-        return (state.get('phase', Phase.BOOTSTRAP) != Phase.BOOTSTRAP
-                and state.get('reserve_fiat', 0) >= 100_000)
-    return False
+def _check_condition(condition: str, state: dict, params: dict) -> bool:
+    if condition != 'exchange_open':
+        raise ValueError(f'Unknown event condition {condition!r}')
+    return (params.get('daily_redemption_cap', .01) > 0
+            and exchange_open(state.get('supply', 0), state.get('reserve_fiat', 0),
+                              params.get('reserve_floor', .05)))
+
+
+# End markers are exclusive. Resolve the schedule from the base on every call
+# so direct probes and sequential execution see exactly the same active shocks.
+_ENDS = {
+    'hypercert_recovery': 'hypercert_crash',
+    'fraud_wave_end': 'fraud_wave',
+    'growth_spike_end': 'growth_spike',
+    'stagnation_end': 'stagnation',
+    'compounding_inflation_end': 'compounding_inflation',
+}
+_PERSISTENT = set(_ENDS.values()) - {'compounding_inflation'}
+
+
+def _scheduled_events(scenario, month):
+    active = {}
+    pulses = []
+    for start in sorted(scenario.events):
+        if start > month:
+            break
+        for event in scenario.events[start]:
+            kind = event['type']
+            if kind in _ENDS:
+                active.pop(_ENDS[kind], None)
+            elif kind in _PERSISTENT or 'duration' in event:
+                if 'duration' in event and event['duration'] < 1:
+                    raise ValueError('Event duration must be positive')
+                active.pop(kind, None)
+                if 'duration' not in event or month < start + event['duration']:
+                    active[kind] = event
+            elif start == month:
+                pulses.append(event)
+    return [*active.values(), *pulses]
 
 
 def apply_events(scenario: ScenarioConfig, base_params: dict, timestep: int,
                  state: dict | None = None) -> dict:
+    """Apply one-based month overrides. Only conditional triggers keep run-local state."""
     params = dict(base_params)
-
-    # Collect all events to apply this step
-    all_events = list(scenario.events.get(timestep, []))
-
-    # Conditional events: fire once when condition is met or fallback timestep reached
+    all_events = _scheduled_events(scenario, timestep)
     if state is not None:
-        for cond_event in scenario.conditional_events:
-            fired_key = f"_fired_{cond_event['type']}"
+        for index, event in enumerate(scenario.conditional_events):
+            fired_key = f"_fired_{state.get('run', 1)}_{index}"
             if base_params.get(fired_key):
                 continue
-            condition = cond_event.get('condition')
-            fallback = cond_event.get('fallback_timestep')
-            trigger = False
-            if condition and _check_condition(condition, state):
-                trigger = True
-            if fallback is not None and timestep >= fallback:
-                trigger = True
-            if trigger:
-                all_events.append(cond_event)
-                # Mutate base_params so the flag persists across timesteps
+            condition = event.get('condition')
+            fallback = event.get('fallback_timestep')
+            if ((condition and _check_condition(condition, state, params)) or
+                    (fallback is not None and timestep >= fallback)):
+                all_events.append(event)
                 base_params[fired_key] = True
 
-    if not all_events:
-        return params
-
     for event in all_events:
-        etype = event['type']
-        if etype == 'hypercert_crash':
-            params['hypercert_sale_prob'] = 0.01
-        elif etype == 'hypercert_recovery':
-            params['hypercert_sale_prob'] = base_params.get('hypercert_sale_prob', 0.1)
-        elif etype == 'bank_run':
-            params['_confidence_shock'] = event.get('shock_pct', 0.4)
-        elif etype == 'whale_dump':
-            params['_whale_dump'] = {'pct_supply': event.get('pct_supply', 0.15)}
-        elif etype == 'demurrage_evasion':
-            params['_demurrage_evasion_pct'] = event.get('evasion_pct', 0.2)
-        elif etype == 'demurrage_evasion_end':
-            params['_demurrage_evasion_pct'] = 0.0
-        elif etype == 'fraud_wave':
-            params['verification_quality'] = event.get('quality', 0.5)
-        elif etype == 'fraud_wave_end':
-            params['verification_quality'] = base_params.get('verification_quality', 0.9)
-        elif etype == 'growth_spike':
-            params['growth_rate'] = int(base_params.get('growth_rate', 15) * event.get('multiplier', 3))
-        elif etype == 'growth_spike_end':
-            params['growth_rate'] = base_params.get('growth_rate', 15)
-        elif etype == 'stagnation':
+        kind = event['type']
+        if kind == 'hypercert_crash':
+            # A zero-demand run must stay at zero even during a crash.
+            params['hypercert_sale_prob'] = min(
+                base_params.get('hypercert_sale_prob', 0.1), event.get('demand', .01))
+            params['community_buyer_multiplier'] = 0.0
+        elif kind == 'bank_run':
+            params['_confidence_shock'] = event.get('shock_pct', .4)
+        elif kind == 'whale_dump':
+            params['_whale_dump'] = {'pct_supply': event.get('pct_supply', .15)}
+        elif kind == 'exit_wave':
+            params['_exit_fraction'] = event.get('fraction', .2)
+        elif kind == 'fraud_wave':
+            params['verification_quality'] = event.get('quality', .5)
+        elif kind == 'growth_spike':
+            params['growth_rate'] = base_params.get('growth_rate', 15) * event.get('multiplier', 3)
+        elif kind == 'stagnation':
             params['growth_rate'] = 0
-            params['issues_per_user_month'] = base_params.get('issues_per_user_month', 2.0) * 0.3
-        elif etype == 'stagnation_end':
-            params['growth_rate'] = base_params.get('growth_rate', 15)
-            params['issues_per_user_month'] = base_params.get('issues_per_user_month', 2.0)
-        elif etype == 'inflation_spike':
-            params['reward_per_issue'] = base_params.get('reward_per_issue', 50.0) * 2.0
-        elif etype == 'compounding_inflation':
-            rate = event.get('monthly_rate', 0.10)
-            months_elapsed = event.get('months_elapsed', 1)
-            base_reward = base_params.get('reward_per_issue', 50.0)
-            params['reward_per_issue'] = base_reward * (1 + rate) ** months_elapsed
-        elif etype == 'compounding_inflation_end':
-            params['reward_per_issue'] = base_params.get('reward_per_issue', 50.0)
-
+            params['issues_per_user_month'] = base_params.get('issues_per_user_month', 2.) * .3
+        elif kind in ('inflation_spike', 'compounding_inflation'):
+            factor = 2 if kind == 'inflation_spike' else (
+                1 + event.get('monthly_rate', .1)) ** event.get('months_elapsed', 1)
+            params['reward_per_issue'] = base_params.get('reward_per_issue', 50.) * factor
+        else:
+            raise ValueError(f'Unknown scenario event {kind!r}')
     return params
 
 
@@ -110,7 +120,22 @@ def _make_inflation_events(
 
 
 _DEFAULT_PARAMS = {
+    'initial_supply': 0.0,
+    'initial_reserve': 0.0,
+    'demurrage_rate': .01,
+    'r_target': 1_000_000.,
+    'reserve_floor': .05,
+    'daily_redemption_cap': .01,
+    'days_per_month': 30,
+    'buy_premium': .03,
+    'community_buyer_multiplier': 1.,
+    'hypercert_budget': 25_000.,
+    'transaction_fee_rate': 0.,
+    'hypercert_cc_fraction': 0.,
+    'speculator_budget': 1_000.,
+    'risk_free_rate': .0033,
     'reward_per_issue': 50.0,
+    'issues_per_user_target': 5.,
     'issues_per_user_month': 2.0,
     'verification_quality': 0.9,
     'growth_rate': 15,
@@ -137,84 +162,52 @@ _DEFAULT_PARAMS = {
     'reward_max_multiple': 10.0,       # clamp to avoid numeric explosion
 }
 
-SCENARIOS: dict[str, ScenarioConfig] = {
-    "bootstrap": ScenarioConfig(
-        name="bootstrap",
-        n_users=50,
-        timesteps=36,
-        params=dict(_DEFAULT_PARAMS),
-        events={},
-        description="Baseline bootstrap: organic growth, no shocks.",
-    ),
-    "bank_run": ScenarioConfig(
-        name="bank_run",
-        n_users=50,
-        timesteps=36,
-        params=dict(_DEFAULT_PARAMS),
-        events={},
-        conditional_events=[{
-            "type": "bank_run",
-            "shock_pct": 0.7,
-            "condition": "exchange_open",
-            "fallback_timestep": 20,
-        }],
-        description="Bank run fires as soon as exchange opens or at month 20, whichever is earlier.",
-    ),
-    "hypercert_crash": ScenarioConfig(
-        name="hypercert_crash",
-        n_users=50,
-        timesteps=36,
-        params=dict(_DEFAULT_PARAMS),
-        events={
-            12: [{"type": "hypercert_crash"}],
-            18: [{"type": "hypercert_recovery"}],
-        },
-        description="Hypercert sales crash to near-zero at month 12, recover at month 18.",
-    ),
-    "fraud_wave": ScenarioConfig(
-        name="fraud_wave",
-        n_users=50,
-        timesteps=36,
-        params=dict(_DEFAULT_PARAMS),
-        events={
-            8: [{"type": "fraud_wave", "quality": 0.5}],
-            14: [{"type": "fraud_wave_end"}],
-        },
-        description="Verification quality drops at month 8, recovers at month 14.",
-    ),
-    "stagnation": ScenarioConfig(
-        name="stagnation",
-        n_users=50,
-        timesteps=36,
-        params=dict(_DEFAULT_PARAMS),
-        events={15: [{"type": "stagnation"}], 24: [{"type": "stagnation_end"}]},
-        description="Growth and activity stagnate from month 15-24.",
-    ),
-    "whale_dump": ScenarioConfig(
-        name="whale_dump",
-        n_users=50,
-        timesteps=36,
-        params=dict(_DEFAULT_PARAMS),
-        events={16: [{"type": "whale_dump", "pct_supply": 0.15}]},
-        description="At month 16, one agent accumulates 15% of supply and redeems all at once.",
-    ),
-    "demurrage_evasion": ScenarioConfig(
-        name="demurrage_evasion",
-        n_users=50,
-        timesteps=36,
-        params=dict(_DEFAULT_PARAMS),
-        events={
-            10: [{"type": "demurrage_evasion", "evasion_pct": 0.2}],
-            20: [{"type": "demurrage_evasion_end"}],
-        },
-        description="20% of agents evade demurrage via circular transfers from month 10-20.",
-    ),
-    "cc_inflation": ScenarioConfig(
-        name="cc_inflation",
-        n_users=50,
-        timesteps=36,
-        params=dict(_DEFAULT_PARAMS),
-        events=_make_inflation_events(start=3, duration_months=12, monthly_rate=0.10),
-        description="CC rewards grow ~10% per month (months 3-14), testing demurrage as inflation brake.",
-    ),
-}
+# Stress cases start from existing, equally distributed holdings. The control
+# shares their opening balance sheet. Bootstrap itself still starts with zero.
+_FUNDED = dict(initial_supply=250_000., initial_reserve=50_000.)
+_NO_SALES = dict(hypercert_sale_prob=0., community_buyer_multiplier=0.)
+
+
+def _preset(name, description, *, events=None, triggers=None, **settings):
+    return ScenarioConfig(name, 50, 36, _DEFAULT_PARAMS | settings,
+                          events or {}, triggers or [], description)
+
+
+_PRESETS = [
+    _preset('bootstrap', 'Cold start with organic growth and no shocks.'),
+    _preset('funded_reference', 'Control with 250,000 CC and $50,000 already outstanding.', **_FUNDED),
+    _preset('bank_run', 'Funded run. Shock 70% at first open month or month 20 if still closed.',
+            triggers=[dict(type='bank_run', shock_pct=.7, condition='exchange_open', fallback_timestep=20)],
+            **_FUNDED),
+    _preset('hypercert_crash', 'Claim demand crashes in months 12–17 and recovers in month 18.',
+            events={12: [dict(type='hypercert_crash')], 18: [dict(type='hypercert_recovery')]},
+            **_FUNDED),
+    _preset('fraud_wave', 'Verification quality drops in months 8–13 and recovers in month 14.',
+            events={8: [dict(type='fraud_wave', quality=.5)], 14: [dict(type='fraud_wave_end')]}),
+    _preset('stagnation', 'Growth stops and activity falls in months 15–23.',
+            events={15: [dict(type='stagnation')], 24: [dict(type='stagnation_end')]}),
+    _preset('whale_dump', 'A concentrated 15% cash-out request from existing wallets in month 16.',
+            events={16: [dict(type='whale_dump', pct_supply=.15)]}, **_FUNDED),
+    _preset('exit_wave', '20% of participants attempt to exit in month 10. All balances still decay.',
+            events={10: [dict(type='exit_wave', fraction=.2)]}, **_FUNDED),
+    _preset('cc_inflation', 'Rewards grow 10% per month in months 3–14, then reset.',
+            events=_make_inflation_events(start=3, duration_months=12, monthly_rate=.10)),
+    _preset('no_buyers', 'No fiat claim buyers or speculative purchases. Ordinary withdrawals.',
+            **_FUNDED, **_NO_SALES, speculation_intensity=0.),
+    _preset('buyer_exit', 'External and community fiat claim buyers leave in month 13.',
+            events={13: [dict(type='hypercert_crash', demand=0.)]}, **_FUNDED),
+    _preset('below_floor', 'Opening backing is $0.04 per CC. Test pending requests and recovery.',
+            initial_supply=250_000., initial_reserve=10_000.),
+    _preset('near_gate', 'A month-one rush near the 100,000 CC scale threshold.',
+            events={1: [dict(type='bank_run', shock_pct=.9)]},
+            initial_supply=111_000., initial_reserve=25_000.),
+    _preset('maturity_run', 'A 90% shock at the $1M target with 1.5M CC outstanding.',
+            events={1: [dict(type='bank_run', shock_pct=.9)]},
+            initial_supply=1_500_000., initial_reserve=1_000_000.),
+    _preset('compound', 'Growth surge, verification failures, loss of buyers and a cash call.',
+            events={3: [dict(type='growth_spike', duration=4)],
+                    8: [dict(type='fraud_wave', quality=.4, duration=8)],
+                    12: [dict(type='hypercert_crash', demand=0.)],
+                    13: [dict(type='bank_run', shock_pct=.75)]}, **_FUNDED),
+]
+SCENARIOS = {scenario.name: scenario for scenario in _PRESETS}
