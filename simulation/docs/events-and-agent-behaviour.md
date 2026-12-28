@@ -23,7 +23,7 @@ Suppose a member holds 1,000 CC, including 200 CC already requested for withdraw
 
 | Role | Model assumption |
 | --- | --- |
-| Contributor | Completes work at a rate influenced by activity, willingness to accept CC and existing work. Can pay merchants or bid for a credential. |
+| Contributor | Receives potential tasks, filters for fit and decides using motivation and usable rewards. Can buy, bid or request cash. |
 | Merchant | Requests 10–40% of free CC when eligible. Each can receive one funded transfer per month. Offer size varies with activity and willingness. |
 | Speculator | Weighs a possible move toward $1 against the premium, holding period, decay, risk and the monthly opportunity cost of 0.33%. Size depends on liquidity, confidence and a lifetime spending budget of $1,000. May sell near par. |
 | Impact buyer | Can bid for a Hypercert, a record of verified work. |
@@ -31,6 +31,8 @@ Suppose a member holds 1,000 CC, including 200 CC already requested for withdraw
 | Panicker | Can work and spend. Confidence gravitates to a lower level and holding offers less reassurance. |
 
 All active types can panic. No withdrawal demand gives no signal. Otherwise confidence responds to the fraction paid, with 50% neutral, as well as price changes, holding time and prior confidence. Activity below 0.1 for three months retires a member. Retired wallets keep decaying and pending claims can settle. A normal retirement does not request all remaining funds. New arrivals follow the interpolated mix in the population file. Growth averages 15 arrivals a month by default.
+
+See [contributor decisions](contributor-decisions.md) for evidence, assumptions, retention denominators and historical replay.
 
 **Work and fraud.** The default reward is 50 CC per item. One verified work item creates one credential regardless of pay. Work volume falls as outstanding interests are assumed to be satisfied. Optional reward pressure raises future rewards, with a brake based on the distance of the price below $1, weighted by awareness of shared dilution. Turning this on is a hypothetical incentive experiment. It does not simulate a vote.
 

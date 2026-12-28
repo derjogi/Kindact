@@ -5,7 +5,7 @@ from math import fsum
 from kindact_sim.types import AgentType
 
 
-def trade(agents, spendable, rng, fee_rate):
+def trade(agents, spendable, rng, fee_rate, access=1.):
     """Match one merchant offer to a funded customer, without using locked CC."""
     customers = [a.id for a in agents if a.agent_type in (AgentType.CONTRIBUTOR, AgentType.PANICKER)
                  and spendable[a.id] > 0]
@@ -17,7 +17,7 @@ def trade(agents, spendable, rng, fee_rate):
             continue
         i = int(rng.integers(len(customers)))
         payer = customers[i]
-        offer = rng.uniform(0, 20) * merchant.activity_level * merchant.acceptance_willingness
+        offer = access * rng.uniform(0, 20) * merchant.activity_level * merchant.acceptance_willingness
         amount = min(spendable[payer], offer)
         if amount <= 0:
             continue

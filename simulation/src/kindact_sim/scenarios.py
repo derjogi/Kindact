@@ -119,7 +119,12 @@ def _make_inflation_events(
     return events
 
 
+WORK_DEFAULTS = dict(behavioural_work=1, task_fit=.8, reward_reference=50., merchant_access=1.,
+                     worker_cashout=.05, crowd_share=.25, neutral_share=.25,
+                     crowd_strength=.25, volunteer_support=.5)
+
 _DEFAULT_PARAMS = {
+    **WORK_DEFAULTS,
     'initial_supply': 0.0,
     'initial_reserve': 0.0,
     'demurrage_rate': .01,

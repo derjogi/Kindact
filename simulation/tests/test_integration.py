@@ -57,7 +57,15 @@ def test_all_presets_reconcile_every_month(name):
         assert sum(e['whale_dump'] for e in log) == 1
     if name == 'exit_wave':
         assert log[9]['exit_requests'] == int(.2 * log[9]['n_agents'])
-        assert log[9]['exited_balance'] > 0
+        # An open exchange may pay every departing wallet in full.
+        departing = df.iloc[9]._policy_signals['leaving']
+        pending = {c['agent_id']: c['amount'] for c in df.iloc[9].redemption_queue}
+        for a in df.iloc[9].agents:
+            if a.id in departing:
+                assert a.exited and a.balance == pytest.approx(pending.get(a.id, 0))
+        blocked = run_simulation(name, seed=42, timesteps=10,
+                                 param_overrides={'daily_redemption_cap': 0})
+        assert blocked.iloc[-1].events_log[9]['exited_balance'] > 0
     if name == 'stagnation':
         assert all(e['new_joined'] == 0 for e in log[14:23])
     if name == 'no_buyers':

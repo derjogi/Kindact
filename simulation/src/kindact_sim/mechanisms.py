@@ -155,6 +155,13 @@ def update_agents(_params, substep, sH, s, _input, **kwargs):
                     for a in active)
     density = accepting / len(active) if active else 0.0
     for a in agents:
+        if not a.first_work_month and a.id in signals.get('work_done', ()):
+            a.first_work_month = s['timestep']  # Stage two already uses the closing month.
+        if _params.get('behavioural_work'):
+            # Past experience fades. Missed offers are not treated as rejection.
+            a.experience *= .8
+            if a.id in signals.get('work_done', ()):
+                a.experience += .1 * (_params['volunteer_support'] - .5)
         earned = signals.get('earnings', {}).get(a.id, 0.0)
         redeemed = signals.get('redemption_fills', {}).get(a.id, 0.0)
         a.total_earned += earned
@@ -210,7 +217,8 @@ def update_redemption_queue(_params, substep, sH, s, _input, **kwargs):
 
 def store_policy_signals(_params, substep, sH, s, _input, **kwargs):
     """Retain the fields needed by stage 2, without duplicating inventory."""
-    keys = ('closing_balances', 'desired_redemptions', 'redemptions', 'reserve_out_redemptions',
+    keys = ('work_done', 'work_offered', 'raw_offers', 'feasible_offers',
+            'closing_balances', 'desired_redemptions', 'redemptions', 'reserve_out_redemptions',
             'redemption_fills', 'earnings', 'purchases', 'shocked', 'leaving',
             'new_agents_count', 'redemption_queue', 'transfers', 'whale_id', 'whale_transfers')
     return '_policy_signals', {key: _input[key] for key in keys}

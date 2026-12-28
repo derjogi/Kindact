@@ -149,7 +149,7 @@ def test_fees_and_cashouts_cannot_double_spend_wallet():
 def test_whale_consolidates_existing_unlocked_cc():
     agents = [Agent(i, AgentType.CONTRIBUTOR, 25_000) for i in range(10)]
     state = economy(*agents, reserve=50_000)
-    state, flows = step(state, _whale_dump={'pct_supply': .15}, days_per_month=1)
+    state, flows = step(state, _whale_dump={'pct_supply': .15}, days_per_month=1, worker_cashout=0)
     assert flows['whale_requested_cc'] == pytest.approx(250_000 * .99 * .15)
     assert flows['whale_redeemed_cc'] == pytest.approx(flows['redemptions'])
     assert flows['reserve_out_redemptions'] == pytest.approx(500)

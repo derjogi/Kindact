@@ -42,6 +42,10 @@ class Agent:
     exited: bool = False
     fiat_spent: float = 0.0  # Lifetime speculator purchases from reserve (USD)
     fiat_redeemed: float = 0.0
+    first_work_month: int = 0
+    response_rank: float = .99
+    reward_scale: float = 1.
+    experience: float = 0.
 
 
 @dataclass(slots=True, frozen=True)

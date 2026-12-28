@@ -1,6 +1,8 @@
 # Kindact economic simulator
 
 This is a way to ask what would happen under specified assumptions. It has no observations of how many people will join, how much work they will do or how much buyers will spend. All dollar amounts are USD. CC are the proposed coordination currency.
+New runs use the [contributor decision model](docs/contributor-decisions.md). Compare the [range of simulated responses](docs/work-sensitivity.csv) before drawing conclusions. Select work model 0 for the historical rule.
+
 
 ## Run locally
 

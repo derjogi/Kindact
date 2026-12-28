@@ -19,7 +19,8 @@ from kindact_sim.agent_config import AgentConfig
 
 
 def _validate(params):
-    fractions = {'demurrage_rate', 'verification_quality', 'access_fee_fraction',
+    fractions = {'crowd_share', 'neutral_share', 'crowd_strength', 'volunteer_support',
+                 'task_fit', 'merchant_access', 'worker_cashout', 'demurrage_rate', 'verification_quality', 'access_fee_fraction',
                  'commons_internalization', 'daily_redemption_cap', 'transaction_fee_rate',
                  'reserve_floor', 'hypercert_cc_fraction'}
     for key, value in params.items():
@@ -27,6 +28,10 @@ def _validate(params):
             raise ValueError(f"{key} must be a finite non-negative number")
         if key in fractions and value > 1:
             raise ValueError(f"{key} must be between zero and one")
+    if params['crowd_share'] + params['neutral_share'] > 1:
+        raise ValueError("Discouraged and neutral shares must sum to at most one")
+    if params['behavioural_work'] not in (0, 1) or params['reward_reference'] <= 0:
+        raise ValueError("Choose work model 0 or 1 and a positive reward reference")
     if params['hypercert_min_price'] > params['hypercert_max_price']:
         raise ValueError("Hypercert starting price exceeds mature price")
     if params['reward_max_multiple'] < 1 or params['r_target'] <= 0 or params['issues_per_user_target'] <= 0:

@@ -2,6 +2,7 @@ from math import fsum
 
 import numpy as np
 
+from kindact_sim.behaviour import opportunities, probability
 from kindact_sim.market import sell_hypercerts, trade
 from kindact_sim.settlement import opening_claims, settle_redemptions
 from kindact_sim.state import BOOTSTRAP_SUPPLY, exchange_open
@@ -150,6 +151,11 @@ def agent_decisions(_params: dict, substep: int, sH: list, s: dict, **kwargs) ->
     issue_rate = compute_dynamic_issue_rate(
         len(active), s.get('total_issues_created', 0), params['issues_per_user_month'],
         params.get('issues_per_user_target', 5.0))
+    behavioural = params.get('behavioural_work', 0)
+    feasible, raw_offers = {}, 0
+    if behavioural:
+        eligible = [a for a in active if a.id not in leaving and a.id not in panicking and a.id != whale]
+        feasible, raw_offers, usable, choice = opportunities(params, s, eligible, issue_rate)
     workers = []
     earnings = {}
     purchases = {}
@@ -171,8 +177,19 @@ def agent_decisions(_params: dict, substep: int, sH: list, s: dict, **kwargs) ->
         if aid not in leaving and aid not in panicking and aid != whale:
             participants.append(a)
             if a.agent_type in (AgentType.CONTRIBUTOR, AgentType.PANICKER):
-                willingness = a.acceptance_willingness if a.agent_type == AgentType.CONTRIBUTOR else 0.5
-                count = rng.poisson(issue_rate * a.activity_level * willingness)
+                if behavioural:
+                    if (params['daily_redemption_cap'] > 0 and
+                            exchange_open(s['supply'], s['reserve_fiat'], params['reserve_floor'])):
+                        request = free[aid] * params['worker_cashout']
+                    chance = probability(
+                        a, reward, usable, params['reward_reference'],
+                        crowd_share=params['crowd_share'], neutral_share=params['neutral_share'],
+                        crowd_strength=params['crowd_strength'])
+                    # Same task-level draws across different response assumptions.
+                    count = int((choice.random(feasible[aid]) < chance).sum())
+                else:
+                    willingness = a.acceptance_willingness if a.agent_type == AgentType.CONTRIBUTOR else 0.5
+                    count = rng.poisson(issue_rate * a.activity_level * willingness)
                 if count:
                     workers.extend([aid] * count)
                     earnings[aid] = count * reward
@@ -191,7 +208,8 @@ def agent_decisions(_params: dict, substep: int, sH: list, s: dict, **kwargs) ->
             claims[aid] = claims.get(aid, 0.0) + request
             free[aid] -= request
 
-    transfers = trade(participants, free, rng, params.get('transaction_fee_rate', 0.0))
+    transfers = trade(participants, free, rng, params.get('transaction_fee_rate', 0.0),
+                      params.get('merchant_access', 1.))
     trade_fees = fsum(fee for _, _, _, fee in transfers)
     sales = sell_hypercerts(s['hypercert_portfolio'], participants, free, params, rng,
                             month, s['exchange_rate'])
@@ -223,6 +241,10 @@ def agent_decisions(_params: dict, substep: int, sH: list, s: dict, **kwargs) ->
         'new_agents_count': int(rng.poisson(params['growth_rate'])),
         'issues_created_count': len(workers),
         'verified_workers': workers,
+        'work_done': set(workers),
+        'work_offered': {aid for aid, n in feasible.items() if n},
+        'raw_offers': raw_offers,
+        'feasible_offers': sum(feasible.values()),
         'closing_balances': closing,
         'agent_updates': [(aid, closing[aid] - opening[aid]) for aid in opening],
         'earnings': earnings,

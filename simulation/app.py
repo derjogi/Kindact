@@ -101,6 +101,20 @@ with st.sidebar:
     number('demurrage_rate', 'Monthly balance decay', .001, 1.)
     number('reward_per_issue', 'CC per verified issue', 10.)
     number('issues_per_user_month', 'Base issues per user per month', .1)
+    with st.expander("Contributor decisions"):
+        st.caption("Model 1 separates offers from decisions. Model 0 replays the historical work rule. "
+                   "These are illustrative assumptions, not measured behaviour.")
+        number('behavioural_work', 'Work model (1 = behavioural, 0 = historical)', 1, 1)
+        number('task_fit', 'Share of tasks suitable for the recipient', .05, 1.)
+        number('reward_reference', 'Usable CC for half the financial incentive', 5., low=.0001)
+        number('merchant_access', 'Share of merchant spending capacity available', .05, 1.)
+        number('worker_cashout', 'Share of available balance requested when open', .01, 1.)
+        number('crowd_share', 'Share potentially discouraged by token payments', .05, 1.)
+        number('neutral_share', 'Share indifferent to the reward amount', .05, 1.)
+        st.caption("The remaining share responds positively. The first two shares must sum to at most 1.")
+        number('crowd_strength', 'Maximum relative loss of intrinsic motivation', .05, 1.)
+        number('volunteer_support', 'Experience after work (0 poor, 0.5 neutral, 1 supportive)', .05, 1.)
+        st.caption("Set merchant capacity and the daily redemption cap to zero to close both routes.")
     number('growth_rate', 'Mean new users per month', 1, 200)
     number('verification_quality', 'Fraud detection probability', .05, 1.)
     with st.expander("Hypercert buyers and prices"):
@@ -270,6 +284,23 @@ m1, m2, m3 = st.columns(3)
 m1.metric("Cash-outs open at end", f"{last.exchange_open.sum()} / {len(last)}")
 m2.metric("Median closing queue", f"{last.queued_cc.median():,.0f} CC")
 m3.metric("Median closing reserve", f"{last.reserve_fiat.median():,.0f} USD")
+if 'follow_up' in df:
+    st.subheader("Did first-time workers return the following month?")
+    totals = df[['follow_up', 'offered', 'returned', 'declined', 'no_offer']].sum()
+
+    def share(n, d):
+        return f"{n:,} of {d:,} ({n/d:.1%})" if d else "no observations"
+
+    st.write(f"Overall return — {share(totals.returned, totals.follow_up)}. "
+             f"With a suitable offer — {share(totals.returned, totals.offered)}.")
+    st.write(f"{totals.no_offer:,} had no suitable offer, including unavailable workers. "
+             f"{totals.declined:,} declined every suitable offer.")
+    st.caption("People pooled across draws, excluding first work in the final month. "
+               "Multiple tasks in one month count as one working month. "
+               "Simulated decisions depend on assumed task fit, motivation, confidence and usable rewards.")
+else:
+    st.caption("Historical work model. Suitable offers and declines were not recorded.")
+
 st.caption("Monthly medians with 10th–90th percentile bands across draws. Quotes can exist while "
            "cash-outs are blocked by supply, backing or a zero daily limit." if len(last) > 1 else
            "One draw. Quotes can exist while cash-outs are blocked by supply, backing or a zero daily limit.")

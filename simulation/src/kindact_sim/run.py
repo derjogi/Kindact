@@ -5,6 +5,7 @@ import pandas as pd
 from cadCAD.engine import ExecutionMode, ExecutionContext, Executor
 
 from kindact_sim.agent_config import AgentConfig
+from kindact_sim.behaviour import retention
 from kindact_sim.config import build_experiment
 from kindact_sim.policies import agent_decisions
 from kindact_sim.state import compute_backing_ratio, exchange_open
@@ -19,6 +20,11 @@ def _check_balance(name, actual, expected, state):
 
 def _observe(state, params, prior_exits):
     wallets = state['agents']
+    if params.get('behavioural_work'):
+        signals = state['_policy_signals']
+        state.update(retention(wallets, state['timestep'], signals['work_offered'], signals['work_done']),
+                     raw_offers=signals['raw_offers'], feasible_offers=signals['feasible_offers'],
+                     completed_tasks=state['events_log'][-1]['issues_created'])
     members = [a for a in wallets if not a.exited]
     exits = len(wallets) - len(members)
     balances = fsum(a.balance for a in wallets)

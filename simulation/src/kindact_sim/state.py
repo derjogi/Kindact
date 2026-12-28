@@ -66,6 +66,12 @@ def make_agents_from_weights(
             holding_horizon=float(rng.uniform(3.0, 18.0)),
             risk_tolerance=float(rng.uniform(0.2, 0.9)),
         ))
+    # A separate stream preserves historical trajectories and stable personal traits.
+    if agents:
+        traits = np.random.Generator(rng.bit_generator.jumped())
+        for a, (rank, scale) in zip(agents, traits.random((n, 2))):
+            a.response_rank = float(rank)
+            a.reward_scale = float(2 ** (2 * scale - 1))
     return agents
 
 
