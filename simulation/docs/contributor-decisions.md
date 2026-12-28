@@ -18,6 +18,9 @@ us vary cash access from the first month. Both use a starting reward of 50 CC.
 **Every number below is a sensitivity setting.** The studies motivate possible directions.
 None supplied Kindact percentages, a conversion to CC or the shape of the response curve.
 
+The [cash-out and activity guide](legacy-behaviour.md) explains the withdrawal
+policies, controls and diagnostic columns in the Economy workspace.
+
 ## How to read one month
 
 1. Eligible contributors and non-panicking members of the panicker group draw potential
@@ -27,12 +30,14 @@ None supplied Kindact percentages, a conversion to CC or the shape of the respon
 2. A person's initial motivation comes from the existing population model. Each month
    retains 80% of prior experience. Working adds up to 0.05 or subtracts up to 0.05
    from future motivation, depending on support from 1 to 0. The midpoint is neutral.
-   A missed offer adds no penalty. Motivation is bounded between zero and one.
+   A missed offer leaves that experience term unchanged apart from decay.
+   Motivation is bounded between zero and one. The separate activity equation still
+   distinguishes a month with verified work from a month without it.
 3. Estimated usefulness combines active merchant capacity per worker and the opening
    cash quote, discounted for the monthly cap and outstanding queue. Both estimates
-   are bounded by one. Cash covers a fraction of the remaining gap after merchants.
+   are bounded by one. A personal cash preference weights the two routes.
    The estimate is made before clearing. It does not promise a successful sale.
-   Workers request 5% of free CC when cash-outs are open, subject to the same queue
+   Workers request up to 5% of free CC under the default policy, subject to the same queue
    and limits as everyone else. Current earnings only become spendable next month.
 4. Multiply the reward by usefulness to get value V. Each wallet has a stable
    half-response threshold H drawn log-uniformly from half to twice the reference
@@ -62,14 +67,16 @@ followed or by offered. The populations can diverge after opening decisions.
 
 The token case pays 5 CC and double pays 100 CC. Half fit changes 0.8 to 0.4.
 Low and high support use 0.1 and 0.9. No merchants sets merchant capacity to zero
-while keeping the population. No cash sets the daily cap to zero for everyone.
-Neither does both. Access fees remain, and the funded preset has no CC credential
+while keeping the population. Never offered removes the withdrawal market.
+Neither also removes merchant capacity. Conditional blocked and promised blocked
+hold the daily cap at zero under two different sets of expectations. Old reference
+and old blocked reproduce the previous rules. Access fees remain, and the funded preset has no CC credential
 bids. The separate disable-purchases switch concerns credential buyers and speculators.
 Closing cash-outs can also change the queue, confidence and panic, so differences
 are system outcomes, not isolated estimates of willingness.
 
-Use work model 0 with other settings at their historical defaults to replay the
-previous completion rule. Older saved results restore that mode. They contain no
-offer history. To calibrate model 1, record offers, feasibility, refusals, completed
+Use work model 0 and cash-out policy 0 to replay the earliest completion rule.
+Saved results from before the offer model restore both settings to zero. Later
+snapshots with offer counts but no cash-out policy restore only policy 0. To calibrate model 1, record offers, feasibility, refusals, completed
 work, useful spending, payout delays and follow-up time separately. Compare the
 resulting rates with a later group before using them to plan a rollout.

@@ -25,13 +25,13 @@ def opening_claims(queue, balances, decay):
 
 
 def settle_redemptions(claims, since, month, supply, reserve, target, *,
-                       reserve_floor=0.05, daily_cap=0.01, days=30):
+                       reserve_floor=0.05, daily_cap=0.01, days=30, gate=BOOTSTRAP_SUPPLY):
     """Clear at each day's opening rate and enforce the cap in fiat.
 
     Month-end work and fiat inflows are booked after clearing, never drawn
     upon in advance. If a day ends below a gate, subsequent days are paused.
     """
-    if not (0 <= daily_cap <= 1 and 0 <= reserve_floor <= 1 and type(days) is int and days > 0):
+    if not (isfinite(gate) and gate >= 0 and 0 <= daily_cap <= 1 and 0 <= reserve_floor <= 1 and type(days) is int and days > 0):
         raise ValueError("Invalid daily redemption cap, reserve floor or day count")
     if any(not isfinite(amount) or amount < 0 for amount in claims.values()):
         raise ValueError("Redemption requests must be finite and nonnegative")
@@ -40,9 +40,9 @@ def settle_redemptions(claims, since, month, supply, reserve, target, *,
     payouts = []
     floor_paused = False
     for _ in range(days):
-        if supply < BOOTSTRAP_SUPPLY:
+        if supply < gate:
             break
-        if not exchange_open(supply, reserve, reserve_floor):
+        if not exchange_open(supply, reserve, reserve_floor, gate=gate):
             floor_paused = True
             break
         if remaining <= 0 or daily_cap == 0:

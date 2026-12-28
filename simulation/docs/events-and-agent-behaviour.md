@@ -30,7 +30,7 @@ Suppose a member holds 1,000 CC, including 200 CC already requested for withdraw
 | Fraudster | May collect rewards if detection fails. Creates no saleable credential. |
 | Panicker | Can work and spend. Confidence gravitates to a lower level and holding offers less reassurance. |
 
-All active types can panic. No withdrawal demand gives no signal. Otherwise confidence responds to the fraction paid, with 50% neutral, as well as price changes, holding time and prior confidence. Activity below 0.1 for three months retires a member. Retired wallets keep decaying and pending claims can settle. A normal retirement does not request all remaining funds. New arrivals follow the interpolated mix in the population file. Growth averages 15 arrivals a month by default.
+All active types can panic. No withdrawal demand gives no signal. Otherwise [cash-out expectations](legacy-behaviour.md), personal exposure and second-hand reports shape the effect of settlement. Price changes, holding time and prior confidence also matter. Activity below 0.1 for three months retires a member. Retired wallets keep decaying and pending claims can settle. A normal retirement does not request all remaining funds. New arrivals follow the interpolated mix in the population file. Growth averages 15 arrivals a month by default.
 
 See [contributor decisions](contributor-decisions.md) for evidence, assumptions, retention denominators and historical replay.
 

@@ -12,6 +12,18 @@ from kindact_sim.run import run_simulation
 from kindact_sim.scenarios import SCENARIOS
 
 st.set_page_config(page_title="Kindact Economy Simulator", layout="wide")
+if st.sidebar.radio("Workspace", ["Economy", "Community comparisons"]) == "Community comparisons":
+    from kindact_sim.community_ui import render
+
+    # Streamlit discards widget keys that are absent on the next page.
+    # Preserve the economy settings used to compare against the saved draw.
+    for key in list(st.session_state):
+        if (key.startswith(('param_', 'pop_', 'flux_')) or
+                key in {'population_preset', 'disable_purchases', 'scenario', 'n_runs', 'seed', 'months'}):
+            st.session_state[key] = st.session_state[key]
+    render()
+    st.stop()
+
 st.title("Kindact Economy Simulator")
 st.caption("Synthetic behaviour and prices. Compare assumptions against a control before interpreting a shock.")
 ss = st.session_state
@@ -89,7 +101,7 @@ if 'restore' in ss:
 if 'scenario' not in ss:
     ss['scenario'] = 'bootstrap'
     reset_economy()
-if 'flux_count' not in ss:
+if 'flux_count' not in ss or 'pop_contributor' not in ss:
     set_population(AgentConfig())
 
 with st.sidebar:
@@ -108,13 +120,18 @@ with st.sidebar:
         number('task_fit', 'Share of tasks suitable for the recipient', .05, 1.)
         number('reward_reference', 'Usable CC for half the financial incentive', 5., low=.0001)
         number('merchant_access', 'Share of merchant spending capacity available', .05, 1.)
-        number('worker_cashout', 'Share of available balance requested when open', .01, 1.)
+        number('cashout_policy', 'Cash-out policy (0 replay, 1 never, 2 conditional, 3 promised)', 1, 3)
+        number('cashout_hearsay', 'Weight given to second-hand payout reports', .05, 1.)
+        number('cashout_reliance', 'Maximum reliance on cash', .05, 1.)
+        number('worker_cashout', 'Maximum share of available balance requested', .01, 1.)
+        st.caption("Use 1 for a currency without redemption. Set the daily cap to zero with 2 or 3 "
+                   "to block settlement. Policy 0 reproduces the old global confidence and paid-work rules.")
         number('crowd_share', 'Share potentially discouraged by token payments', .05, 1.)
         number('neutral_share', 'Share indifferent to the reward amount', .05, 1.)
         st.caption("The remaining share responds positively. The first two shares must sum to at most 1.")
         number('crowd_strength', 'Maximum relative loss of intrinsic motivation', .05, 1.)
         number('volunteer_support', 'Experience after work (0 poor, 0.5 neutral, 1 supportive)', .05, 1.)
-        st.caption("Set merchant capacity and the daily redemption cap to zero to close both routes.")
+        st.caption("Set merchant capacity to zero with policy 1 to close both routes.")
     number('growth_rate', 'Mean new users per month', 1, 200)
     number('verification_quality', 'Fraud detection probability', .05, 1.)
     with st.expander("Hypercert buyers and prices"):
@@ -295,6 +312,12 @@ if 'follow_up' in df:
              f"With a suitable offer — {share(totals.returned, totals.offered)}.")
     st.write(f"{totals.no_offer:,} had no suitable offer, including unavailable workers. "
              f"{totals.declined:,} declined every suitable offer.")
+    if 'missed_no_task' in df:
+        misses = df.filter(regex='^missed_').sum()
+        st.write(f"No suitable offer — no task available {misses.missed_no_task:,}, "
+                 f"unsuitable tasks {misses.missed_unsuitable:,}, inactive {misses.missed_inactive:,}, "
+                 f"left {misses.missed_left:,}, panic {misses.missed_panic:,}, "
+                 f"large withdrawal event {misses.missed_whale:,}.")
     st.caption("People pooled across draws, excluding first work in the final month. "
                "Multiple tasks in one month count as one working month. "
                "Simulated decisions depend on assumed task fit, motivation, confidence and usable rewards.")

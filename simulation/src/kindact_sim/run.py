@@ -22,7 +22,8 @@ def _observe(state, params, prior_exits):
     wallets = state['agents']
     if params.get('behavioural_work'):
         signals = state['_policy_signals']
-        state.update(retention(wallets, state['timestep'], signals['work_offered'], signals['work_done']),
+        state.update(retention(wallets, state['timestep'], signals['work_offered'], signals['work_done'],
+                               signals=signals),
                      raw_offers=signals['raw_offers'], feasible_offers=signals['feasible_offers'],
                      completed_tasks=state['events_log'][-1]['issues_created'])
     members = [a for a in wallets if not a.exited]
@@ -48,7 +49,7 @@ def _observe(state, params, prior_exits):
         total_agent_balance=balances, queued_cc=queued,
         backing_ratio=compute_backing_ratio(reserve, supply),
         exchange_open=exchange_open(supply, reserve, params['reserve_floor'])
-                      and params['daily_redemption_cap'] > 0,
+                      and params['daily_redemption_cap'] > 0 and params.get('cashout_policy') != 1,
     )
     summary.update(new_exits=exits - prior_exits, exited_balance=exited_balance,
                    n_agents_after=len(members), exchange_open_after=state['exchange_open'])

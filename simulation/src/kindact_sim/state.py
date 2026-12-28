@@ -5,9 +5,10 @@ from kindact_sim.types import Agent, AgentType, Phase
 BOOTSTRAP_SUPPLY = 100_000
 
 
-def exchange_open(supply: float, reserve_fiat: float, reserve_floor: float = 0.05) -> bool:
+def exchange_open(supply: float, reserve_fiat: float, reserve_floor: float = 0.05, *,
+                  gate: float = BOOTSTRAP_SUPPLY) -> bool:
     """A positive rate, circulating supply threshold and backing floor are required."""
-    return (supply >= BOOTSTRAP_SUPPLY and reserve_fiat > 0
+    return (supply > 0 and supply >= gate and reserve_fiat > 0
             and reserve_fiat / supply >= reserve_floor)
 
 
@@ -72,6 +73,9 @@ def make_agents_from_weights(
         for a, (rank, scale) in zip(agents, traits.random((n, 2))):
             a.response_rank = float(rank)
             a.reward_scale = float(2 ** (2 * scale - 1))
+        # Do not perturb the reward traits or the historical policy stream.
+        for a, preference in zip(agents, traits.random(n)):
+            a.cash_preference = float(preference)
     return agents
 
 

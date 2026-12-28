@@ -176,3 +176,14 @@ def test_bad_names_and_long_progress(app):
     next(t for t in app.text_input if t.label == 'Result name').set_value('../invalid')
     click(app, 'Save current results')
     assert app.error
+
+
+def test_workspace_round_trip_keeps_economy_controls(app):
+    app.number_input(key='param_cashout_policy').set_value(3).run()
+    app.number_input(key='param_reward_per_issue').set_value(75.).run()
+    app.radio[0].set_value('Community comparisons').run()
+    assert not app.exception
+    app.radio[0].set_value('Economy').run()
+    assert not app.exception
+    assert app.number_input(key='param_cashout_policy').value == 3
+    assert app.number_input(key='param_reward_per_issue').value == 75

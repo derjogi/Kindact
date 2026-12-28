@@ -1,8 +1,35 @@
 # Kindact economic simulator
 
-This is a way to ask what would happen under specified assumptions. It has no observations of how many people will join, how much work they will do or how much buyers will spend. All dollar amounts are USD. CC are the proposed coordination currency.
-New runs use the [contributor decision model](docs/contributor-decisions.md). Compare the [range of simulated responses](docs/work-sensitivity.csv) before drawing conclusions. Select work model 0 for the historical rule.
+The main design question is whether earned cash can sustain operations and meet
+withdrawal expectations. Additional useful work, aligned incentives, fairness and
+resilience are favourable working assumptions. The simulator still measures
+when these assumptions fail. All dollar amounts are USD. CC are the proposed
+coordination currency. Treat every result as conditional on model inputs.
 
+## Choose a workspace
+
+- **Community comparisons** puts the same people, needs and shocks into three
+  worlds. Existing institutions operate throughout. The second world adds a
+  coordination platform and the third adds currency. Start with **Compare
+  communities**, then **Compare and test sensitivity**. The download contains
+  settings, monthly observations, per-draw results, funding bounds and optional
+  sensitivity results. A different seed creates another population.
+- **Economy** is the original cadCAD simulator for detailed financial scenarios.
+  See [cash expectations and unpaid work](docs/legacy-behaviour.md) and
+  [contributor decisions](docs/contributor-decisions.md). Use work model 0 and
+  cash-out policy 0 for historical replay. Earlier results retain their own rules.
+
+## Read the evidence
+
+1. [What counts as work, benefit and harm](docs/community.md) explains the seven
+   community profiles and how help can be displaced.
+2. [Baseline checks](docs/calibration.md) compare volunteering levels with
+   Australian observations. These checks do not validate the proposed currency.
+3. [Stress study](docs/comparison.md) varies costs, adoption, motivations,
+   governance and redemption conditions. The [summary](docs/study/summary.csv)
+   counts tested paths. Counts depend on the experimental design.
+4. [Funding tests](docs/funding.md) examine the operating account and cash reserve
+   separately, including a candidate launch design and its failure cases.
 
 ## Run locally
 
@@ -16,7 +43,7 @@ python -m venv .venv
 ./run.sh streamlit run app.py
 ```
 
-## Try a fair comparison
+## Try the Economy workspace
 
 1. Select **bootstrap**, the dashboard default. Leave the default population, seed 42, one run and 36 months. Fifty people start with empty wallets and no cash reserve. Someone must pay cash into the system before any cash can come out.
 2. Select **funded_reference**. The same 50 people each begin with 5,000 CC. There is $50,000 in the reserve. That is 20 cents per CC. Use this as the comparison for a funded shock. It tests an existing currency.
@@ -30,7 +57,7 @@ mkdir -p results
 ./run.sh python scripts/check_scenarios.py > results/scenarios.csv
 ```
 
-## Use the same model from Python
+## Use the Economy model from Python
 
 ```python
 from kindact_sim.run import run_simulation

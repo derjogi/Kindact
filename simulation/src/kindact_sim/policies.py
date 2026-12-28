@@ -120,6 +120,9 @@ def agent_decisions(_params: dict, substep: int, sH: list, s: dict, **kwargs) ->
     rng = _get_run_rng(_params, s)
     scenario = _params.get('_scenario') or SCENARIOS.get(_params.get('_scenario_name'))
     params = apply_events(scenario, _params, month, state=s) if scenario else _params
+    policy = params.get('cashout_policy', 0)
+    if policy == 1:  # Never offered. No market bids, new claims or settlement.
+        params = dict(params, daily_redemption_cap=0.)
     agents = sorted(s['agents'], key=lambda a: a.id)
     members = [a for a in agents if not a.exited]
     active = [a for a in members if a.activity_level >= 0.1]
@@ -136,7 +139,7 @@ def agent_decisions(_params: dict, substep: int, sH: list, s: dict, **kwargs) ->
     carried = fsum(claims.values())
     free = {aid: balance - claims.get(aid, 0.0) for aid, balance in opening.items()}
     supply = s['supply'] * decay
-    accepts_claims = s['supply'] >= BOOTSTRAP_SUPPLY
+    accepts_claims = policy != 1 and s['supply'] >= BOOTSTRAP_SUPPLY
     price = s['exchange_rate'] * (1 + params.get('buy_premium', 0.03))
 
     whale_event = params.get('_whale_dump')
@@ -152,7 +155,7 @@ def agent_decisions(_params: dict, substep: int, sH: list, s: dict, **kwargs) ->
         len(active), s.get('total_issues_created', 0), params['issues_per_user_month'],
         params.get('issues_per_user_target', 5.0))
     behavioural = params.get('behavioural_work', 0)
-    feasible, raw_offers = {}, 0
+    feasible, raw_offers = {}, {}
     if behavioural:
         eligible = [a for a in active if a.id not in leaving and a.id not in panicking and a.id != whale]
         feasible, raw_offers, usable, choice = opportunities(params, s, eligible, issue_rate)
@@ -178,11 +181,13 @@ def agent_decisions(_params: dict, substep: int, sH: list, s: dict, **kwargs) ->
             participants.append(a)
             if a.agent_type in (AgentType.CONTRIBUTOR, AgentType.PANICKER):
                 if behavioural:
-                    if (params['daily_redemption_cap'] > 0 and
-                            exchange_open(s['supply'], s['reserve_fiat'], params['reserve_floor'])):
-                        request = free[aid] * params['worker_cashout']
+                    open_now = params['daily_redemption_cap'] > 0 and exchange_open(
+                        s['supply'], s['reserve_fiat'], params['reserve_floor'])
+                    if open_now or policy == 3:
+                        reliance = a.cash_preference * params['cashout_reliance'] if policy else 1.
+                        request = free[aid] * params['worker_cashout'] * reliance
                     chance = probability(
-                        a, reward, usable, params['reward_reference'],
+                        a, reward, usable[aid], params['reward_reference'],
                         crowd_share=params['crowd_share'], neutral_share=params['neutral_share'],
                         crowd_strength=params['crowd_strength'])
                     # Same task-level draws across different response assumptions.
@@ -243,7 +248,9 @@ def agent_decisions(_params: dict, substep: int, sH: list, s: dict, **kwargs) ->
         'verified_workers': workers,
         'work_done': set(workers),
         'work_offered': {aid for aid, n in feasible.items() if n},
-        'raw_offers': raw_offers,
+        'eligible_workers': set(raw_offers),
+        'raw_recipients': {aid for aid, n in raw_offers.items() if n},
+        'raw_offers': sum(raw_offers.values()),
         'feasible_offers': sum(feasible.values()),
         'closing_balances': closing,
         'agent_updates': [(aid, closing[aid] - opening[aid]) for aid in opening],

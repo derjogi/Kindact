@@ -10,7 +10,7 @@ import pandas as pd
 
 from kindact_sim.agent_config import AgentConfig, local_path
 from kindact_sim.config import _validate
-from kindact_sim.scenarios import SCENARIOS, WORK_DEFAULTS, _DEFAULT_PARAMS
+from kindact_sim.scenarios import CASH_DEFAULTS, SCENARIOS, WORK_DEFAULTS, _DEFAULT_PARAMS
 from kindact_sim.types import Phase
 
 RESULTS = Path(__file__).resolve().parents[2] / "results"
@@ -49,7 +49,9 @@ def load_result(path: Path) -> dict:
     n, months = params['n_runs'], params['timesteps']
     settings = params['param_overrides']
     if set(settings) == _DEFAULT_PARAMS.keys() - WORK_DEFAULTS.keys():
-        settings.update(WORK_DEFAULTS, behavioural_work=0)
+        settings.update(WORK_DEFAULTS, behavioural_work=0, cashout_policy=0)
+    elif set(settings) == _DEFAULT_PARAMS.keys() - CASH_DEFAULTS.keys():
+        settings.update(CASH_DEFAULTS, cashout_policy=0)
     if (params['scenario_name'] not in SCENARIOS or set(settings) != set(_DEFAULT_PARAMS)
             or type(n) is not int or not 1 <= n <= 100
             or type(months) is not int or not 1 <= months <= 240

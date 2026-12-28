@@ -1,6 +1,29 @@
 from kindact_sim.types import Agent, AgentType
 
 
+def cash_feedback(agent, params, trend, success, *, claimant, spent):
+    """Scale cash signals without changing the amount owed or paid."""
+    policy = params['cashout_policy']
+    if policy == 1:
+        return 0., None
+    reliance = agent.cash_preference * params['cashout_reliance']
+    if spent:
+        reliance *= .5
+    trend *= reliance
+    if success is None:
+        return trend, None
+    exposure = reliance * (1. if claimant else params['cashout_hearsay'])
+    # An announced limit dampens shortfall news. A promise creates an
+    # expectation of full payment, so even a partial fill can disappoint.
+    if policy == 2:
+        signal = success - .5
+        if signal < 0:
+            signal *= .25
+    else:
+        signal = (success - 1.) * .5
+    return trend, .5 + signal * exposure
+
+
 def update_confidence(
     agent: Agent,
     exchange_rate_trend: float,

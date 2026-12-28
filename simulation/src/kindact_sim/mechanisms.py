@@ -5,7 +5,7 @@ from math import fsum, isclose, isfinite
 
 from kindact_sim.types import Agent, AgentType, Hypercert, Phase
 from kindact_sim.state import compute_exchange_rate, compute_phase, make_agents_from_weights
-from kindact_sim.confidence import update_confidence
+from kindact_sim.confidence import cash_feedback, update_confidence
 from kindact_sim.policies import _get_run_rng
 
 
@@ -98,7 +98,7 @@ def update_reward_multiplier(_params, substep, sH, s, _input, **kwargs):
     return ('reward_multiplier', new_m)
 
 
-def _update_participation(a, earned, merchant_density, rate, trend, success):
+def _update_participation(a, active_work, merchant_density, rate, trend, success):
     a.months_holding = a.months_holding + 1 if a.balance > 0 else 0
     a.confidence = update_confidence(a, trend, success, a.months_holding)
     a.is_panicking = a.confidence < a.panic_threshold
@@ -108,7 +108,7 @@ def _update_participation(a, earned, merchant_density, rate, trend, success):
     ))
     activity_delta = (
         0.35 * (a.confidence - 0.5)
-        + 0.25 * (0.3 if earned > 0 else -0.1)
+        + 0.25 * (0.3 if active_work else -0.1)
         + 0.25 * (a.intrinsic_motivation - 0.5)
         + 0.15 * (a.activity_level - 0.5)
     )
@@ -154,6 +154,8 @@ def update_agents(_params, substep, sH, s, _input, **kwargs):
     accepting = sum(a.agent_type == AgentType.MERCHANT and a.acceptance_willingness > 0.3
                     for a in active)
     density = accepting / len(active) if active else 0.0
+    policy = _params.get('cashout_policy', 0)
+    spent = {payer for payer, _, amount, _ in signals.get('transfers', ()) if amount > 0}
     for a in agents:
         if not a.first_work_month and a.id in signals.get('work_done', ()):
             a.first_work_month = s['timestep']  # Stage two already uses the closing month.
@@ -171,7 +173,15 @@ def update_agents(_params, substep, sH, s, _input, **kwargs):
         if a.id in signals.get('shocked', ()):
             a.confidence *= 0.3
         if not a.exited:
-            _update_participation(a, earned, density, rate, trend, success)
+            # Clearing is pro rata. Only requesters personally saw this fill.
+            # A merchant purchase partly substitutes for cash that month.
+            active_work = earned > 0 if not policy else a.id in signals.get('work_done', ())
+            personal_trend, personal_success = trend, success
+            if policy:
+                claimant = a.id in signals.get('redemption_fills', {})
+                personal_trend, personal_success = cash_feedback(
+                    a, _params, trend, success, claimant=claimant, spent=a.id in spent)
+            _update_participation(a, active_work, density, rate, personal_trend, personal_success)
         if a.exited or a.id in signals.get('leaving', ()):
             a.exited = True
             a.activity_level = 0.0
@@ -217,7 +227,7 @@ def update_redemption_queue(_params, substep, sH, s, _input, **kwargs):
 
 def store_policy_signals(_params, substep, sH, s, _input, **kwargs):
     """Retain the fields needed by stage 2, without duplicating inventory."""
-    keys = ('work_done', 'work_offered', 'raw_offers', 'feasible_offers',
+    keys = ('eligible_workers', 'raw_recipients', 'panicking', 'work_done', 'work_offered', 'raw_offers', 'feasible_offers',
             'closing_balances', 'desired_redemptions', 'redemptions', 'reserve_out_redemptions',
             'redemption_fills', 'earnings', 'purchases', 'shocked', 'leaving',
             'new_agents_count', 'redemption_queue', 'transfers', 'whale_id', 'whale_transfers')

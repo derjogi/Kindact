@@ -1,0 +1,8 @@
+policy,paths,solvent,sustainable,median_coverage,median_ops_gap_usd,median_reserve_change_usd,median_payment_ratio,median_extra_benefit,recovered
+allocate 75% to operations,35,17,0,0.6847,5447.9252,-19172.2001,0.9992,217.6671,
+buyer loss,35,0,0,0.0271,14075.8537,-23138.4779,0.9992,217.6671,
+disaster,35,10,0,0.3986,8499.6880,-16843.0146,0.9972,261.6073,35.0000
+effort rewards,35,10,0,0.3700,8824.4884,-16553.7350,1.0000,215.8635,
+membership fee,35,33,1,1.1734,-2956.1170,-16686.4768,1.0000,199.1044,
+permanent withdrawal,35,18,0,0.2621,4972.7937,-17328.9966,1.0000,111.7155,3.0000
+reference,35,10,0,0.3819,8812.8253,-17089.3021,0.9992,217.6671,

@@ -18,7 +18,7 @@ class ScenarioConfig:
 def _check_condition(condition: str, state: dict, params: dict) -> bool:
     if condition != 'exchange_open':
         raise ValueError(f'Unknown event condition {condition!r}')
-    return (params.get('daily_redemption_cap', .01) > 0
+    return (params.get('cashout_policy') != 1 and params.get('daily_redemption_cap', .01) > 0
             and exchange_open(state.get('supply', 0), state.get('reserve_fiat', 0),
                               params.get('reserve_floor', .05)))
 
@@ -64,6 +64,8 @@ def apply_events(scenario: ScenarioConfig, base_params: dict, timestep: int,
     if state is not None:
         for index, event in enumerate(scenario.conditional_events):
             fired_key = f"_fired_{state.get('run', 1)}_{index}"
+            if event['type'] == 'bank_run' and params.get('cashout_policy') == 1:
+                continue  # No withdrawal market exists to trigger a run.
             if base_params.get(fired_key):
                 continue
             condition = event.get('condition')
@@ -119,7 +121,9 @@ def _make_inflation_events(
     return events
 
 
-WORK_DEFAULTS = dict(behavioural_work=1, task_fit=.8, reward_reference=50., merchant_access=1.,
+# Policy 0 is retained for exact replay of previous snapshots.
+CASH_DEFAULTS = dict(cashout_policy=2, cashout_hearsay=.15, cashout_reliance=1.)
+WORK_DEFAULTS = dict(**CASH_DEFAULTS, behavioural_work=1, task_fit=.8, reward_reference=50., merchant_access=1.,
                      worker_cashout=.05, crowd_share=.25, neutral_share=.25,
                      crowd_strength=.25, volunteer_support=.5)
 

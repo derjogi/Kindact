@@ -19,7 +19,8 @@ from kindact_sim.agent_config import AgentConfig
 
 
 def _validate(params):
-    fractions = {'crowd_share', 'neutral_share', 'crowd_strength', 'volunteer_support',
+    fractions = {'cashout_hearsay', 'cashout_reliance',
+                 'crowd_share', 'neutral_share', 'crowd_strength', 'volunteer_support',
                  'task_fit', 'merchant_access', 'worker_cashout', 'demurrage_rate', 'verification_quality', 'access_fee_fraction',
                  'commons_internalization', 'daily_redemption_cap', 'transaction_fee_rate',
                  'reserve_floor', 'hypercert_cc_fraction'}
@@ -28,6 +29,8 @@ def _validate(params):
             raise ValueError(f"{key} must be a finite non-negative number")
         if key in fractions and value > 1:
             raise ValueError(f"{key} must be between zero and one")
+    if type(params['cashout_policy']) is not int or params['cashout_policy'] not in range(4):
+        raise ValueError("Choose cash-out policy 0, 1, 2 or 3")
     if params['crowd_share'] + params['neutral_share'] > 1:
         raise ValueError("Discouraged and neutral shares must sum to at most one")
     if params['behavioural_work'] not in (0, 1) or params['reward_reference'] <= 0:

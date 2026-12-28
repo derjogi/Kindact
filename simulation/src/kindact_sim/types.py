@@ -46,6 +46,7 @@ class Agent:
     response_rank: float = .99
     reward_scale: float = 1.
     experience: float = 0.
+    cash_preference: float = .5
 
 
 @dataclass(slots=True, frozen=True)
