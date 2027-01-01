@@ -2,7 +2,16 @@ import pandas as pd
 import pytest
 
 from kindact_sim.comparison import Settings
-from kindact_sim.feasibility import funding_window
+from kindact_sim.feasibility import funding_window, monthly_contract
+
+
+def test_contract_covers_early_bills_and_replenishes_opening_cash():
+    assert monthly_contract([500, 100, 0], 100) == 400
+    assert monthly_contract([500, 100, 0], 300) == 200
+    assert monthly_contract([20, 880, 0], 100) == 400
+    for costs, runway in [([], 0), ([-1], 0), ([1], -10), ([float('nan')], 1)]:
+        with pytest.raises(ValueError):
+            monthly_contract(costs, runway)
 
 
 def screen(sales, costs, payouts, **kwargs):

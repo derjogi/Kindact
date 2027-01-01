@@ -1,0 +1,1070 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Kindact • Explore the evidence</title>
+    <style>
+      :root {
+        --ink: #103936;
+        --green: #00695e;
+        --mid: #425d59;
+        --cream: #fcfbf5;
+        --lime: #cef29a;
+        --grey: #e0e9e2;
+        --rust: #ac3927;
+        --white: #fff;
+        --line: #c3d4ca;
+        --mint: #e0eee4;
+        --peach: #f8e6d9;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--cream);
+        font:
+          16px/1.53 "Segoe UI",
+          Candara,
+          sans-serif;
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+      main,
+      header,
+      footer {
+        max-width: 1090px;
+        margin: auto;
+        padding: 0 36px;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-top: 24px;
+        padding-bottom: 19px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+        letter-spacing: 1.75px;
+        text-transform: uppercase;
+        font-weight: 700;
+        color: var(--green);
+      }
+      header b {
+        font-size: 15px;
+        letter-spacing: 4px;
+        color: var(--ink);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header b:before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        background: var(--lime);
+        border: 6px solid var(--green);
+        border-radius: 4px;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: Georgia, serif;
+        letter-spacing: -0.035em;
+        font-weight: normal;
+        line-height: 1.12;
+      }
+      h1 {
+        font-size: clamp(34px, 5vw, 57px);
+        margin: 35px 0 15px;
+      }
+      h2 {
+        font-size: clamp(26px, 3vw, 34px);
+        margin: 12px 0 14px;
+      }
+      h3 {
+        font-size: 24px;
+        margin: 9px 0 16px;
+      }
+      p {
+        margin: 0 0 17px;
+      }
+      .intro {
+        font-size: 18px;
+        color: var(--mid);
+        max-width: 820px;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 26px;
+        border-bottom: 1px solid var(--line);
+        margin: 25px 0 26px;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      button {
+        border: none;
+        background: none;
+        padding: 9px 0 12px;
+        font-weight: 600;
+        border-bottom: 3px solid transparent;
+      }
+      button[aria-pressed="true"] {
+        color: var(--green);
+        border-color: var(--green);
+      }
+      button:hover {
+        color: var(--green);
+        border-color: var(--lime);
+      }
+      input {
+        accent-color: var(--green);
+      }
+      :focus-visible {
+        outline: 3px solid #ca7039;
+        outline-offset: 3px;
+      }
+      select {
+        border: 1px solid #9db9aa;
+        border-radius: 4px;
+        padding: 10px 24px 10px 10px;
+        background-color: white;
+        width: 100%;
+        font-size: 15px;
+        max-width: 100%;
+      }
+      label,
+      .eyebrow {
+        display: block;
+        color: var(--green);
+        font-size: 11.5px;
+        letter-spacing: 1.4px;
+        text-transform: uppercase;
+        font-weight: 700;
+        margin-bottom: 6px;
+      }
+      label select,
+      label input {
+        margin-top: 7px;
+        letter-spacing: 0;
+        text-transform: none;
+        font-weight: 500;
+      }
+      .picks {
+        display: grid;
+        grid-template-columns: 1fr 1.5fr;
+        gap: 18px;
+      }
+      .picks label {
+        min-width: 0;
+      }
+      .hero {
+        background: var(--ink);
+        color: var(--cream);
+        padding: 26px 29px;
+        display: grid;
+        grid-template-columns: 1.03fr 1fr;
+        gap: 35px;
+        border-radius: 10px;
+        margin: 14px 0 20px;
+        align-items: center;
+      }
+      .hero .eyebrow {
+        color: var(--lime);
+      }
+      .hero h2 {
+        color: var(--white);
+      }
+      .hero p {
+        margin: 0;
+        font-size: 15px;
+        color: #e3efe4;
+      }
+      .big {
+        font: normal 47px/1 Georgia;
+        color: var(--lime);
+        margin: 7px 0 14px;
+        letter-spacing: -1px;
+      }
+      .key {
+        display: flex;
+        gap: 10px 17px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+        font-size: 12px;
+        color: #d6e5de;
+      }
+      .key span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .key i,
+      .mark {
+        width: 12px;
+        height: 12px;
+        border-radius: 2px;
+        display: block;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(var(--cols), 1fr);
+        gap: 4px;
+      }
+      .mark {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 1.45;
+        max-height: 23px;
+        background: #486b67;
+      }
+      .key .no,
+      .no {
+        background: #52746f;
+      }
+      .both {
+        background: var(--lime);
+      }
+      .money {
+        background: #f2c774;
+      }
+      .minor {
+        color: var(--mid);
+        font-size: 14px;
+      }
+      .split {
+        display: grid;
+        gap: 38px;
+        grid-template-columns: 1fr 1fr;
+        margin: 26px 0 15px;
+      }
+      .split > div {
+        min-width: 0;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        text-align: right;
+        font-size: 15px;
+      }
+      th,
+      td {
+        padding: 10px 7px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      th {
+        font-weight: 600;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+        padding-left: 0;
+      }
+      th:last-child,
+      td:last-child {
+        padding-right: 0;
+      }
+      td:last-child {
+        font-weight: 650;
+      }
+      thead {
+        color: var(--mid);
+        font-size: 12px;
+        line-height: 1.25;
+      }
+      td.num {
+        white-space: nowrap;
+      }
+      strong,
+      .good {
+        color: var(--green);
+      }
+      .bad {
+        color: var(--rust);
+      }
+      .track {
+        background: var(--grey);
+        height: 9px;
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .track i {
+        display: block;
+        height: 100%;
+        background: var(--rust);
+      }
+      .bar {
+        margin: 0 0 12px;
+        font-size: 14px;
+      }
+      .bar div:first-child {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 4px;
+        gap: 5px;
+      }
+      .well {
+        padding: 22px 24px;
+        background: var(--mint);
+        margin: 24px 0;
+        border-radius: 6px;
+      }
+      .well p:last-child {
+        margin-bottom: 0;
+      }
+      .well select {
+        max-width: 375px;
+      }
+      .rag {
+        max-width: 760px;
+      }
+      .slider {
+        width: 100%;
+        display: block;
+        margin: 16px 0 10px;
+      }
+      .ticks {
+        display: flex;
+        justify-content: space-between;
+      }
+      .number {
+        font:
+          34px Georgia,
+          serif;
+        display: block;
+        color: var(--green);
+      }
+      .case-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        align-items: center;
+        margin-bottom: 14px;
+      }
+      .case-head h3 {
+        margin: 0;
+      }
+      .days {
+        display: grid;
+        grid-template-columns: repeat(15, 1fr);
+        gap: 5px;
+        margin: 24px 0 18px;
+      }
+      .days i {
+        aspect-ratio: 1;
+        border-radius: 4px;
+        background: #f4caba;
+      }
+      .days i.open {
+        background: var(--green);
+      }
+      .ticks button {
+        padding: 3px 4px;
+        font-size: 14px;
+      }
+      footer {
+        margin-top: 35px;
+        padding-top: 20px;
+        padding-bottom: 38px;
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+        color: var(--mid);
+      }
+      a {
+        color: var(--green);
+      }
+      hr {
+        border: none;
+        border-bottom: 1px solid var(--line);
+        margin: 29px 0;
+      }
+      .numberline {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+      }
+      .numberline output {
+        color: var(--green);
+        font:
+          32px Georgia,
+          serif;
+      }
+      .stack {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .stack .track {
+        flex: 1;
+        height: 16px;
+      }
+      .stack .track i {
+        background: var(--green);
+      }
+      .stack b {
+        width: 76px;
+        text-align: right;
+      }
+      .definition {
+        margin: 10px 0 14px;
+        font-size: 14px;
+        color: var(--mid);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .helper {
+        margin-top: 16px;
+      }
+      @media (max-width: 720px) {
+        header,
+        main,
+        footer {
+          padding-left: 19px;
+          padding-right: 19px;
+        }
+        header {
+          font-size: 10px;
+          letter-spacing: 0.5px;
+          gap: 20px;
+        }
+        header span {
+          text-align: right;
+          text-wrap: balance;
+        }
+        header b {
+          font-size: 13px;
+          letter-spacing: 2px;
+          gap: 6px;
+        }
+        .intro {
+          font-size: 16px;
+        }
+        h1 {
+          margin-top: 24px;
+        }
+        nav {
+          gap: 4px 16px;
+          font-size: 14px;
+          margin: 20px 0;
+        }
+        nav button {
+          padding-bottom: 8px;
+        }
+        .hero,
+        .split,
+        .picks {
+          grid-template-columns: 1fr;
+          gap: 15px;
+        }
+        .hero {
+          padding: 22px 19px;
+          gap: 21px;
+        }
+        .hero .big {
+          font-size: 38px;
+        }
+        .hero h2 {
+          margin-top: 0;
+        }
+        .well {
+          padding: 18px 15px;
+        }
+        .case-head {
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .case-head select {
+          width: 100%;
+        }
+        th,
+        td {
+          padding: 8px 4px;
+          font-size: 13px;
+        }
+        thead th {
+          font-size: 11px;
+        }
+        .split {
+          gap: 25px;
+        }
+        .grid {
+          gap: 3px;
+        }
+        .mark {
+          max-height: 15px;
+        }
+        .ticks button {
+          font-size: 12px;
+        }
+        .numberline output {
+          font-size: 25px;
+        }
+        .days {
+          gap: 3px;
+        }
+      }
+      .numberline output {
+        white-space: nowrap;
+      }
+      .numberline {
+        gap: 7px;
+      }
+    </style>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header><b>KINDACT</b><span>Simulation lab &nbsp; / &nbsp; Community&nbsp;comparisons</span></header>
+    <main>
+      <h1>Can the town pay everyone?</h1>
+      <p class="intro">
+        Follow the money, see when withdrawals stop, and check whether credits add useful work beyond matching
+        people with jobs.
+      </p>
+      <nav aria-label="Explore results">
+        <button data-view="compare" aria-pressed="true">Compare rules</button
+        ><button data-view="access" aria-pressed="false">Follow the queue</button
+        ><button data-view="launch" aria-pressed="false">Price a pilot</button>
+      </nav>
+      <section id="compare">
+        <div class="picks">
+          <label
+            >Experiment<select id="group">
+              <option value="fresh">105 towns · withdrawal rules</option>
+              <option value="buyers">105 towns · repeat buyers</option>
+              <option value="wide">35 original towns · 3 years</option>
+              <option value="stretch">35 original towns · 20 years</option>
+              <option value="fixed">10 suburban towns · 20 years</option>
+            </select></label
+          >
+          <label>Rule to test<select id="rule"></select></label>
+        </div>
+        <p class="definition" id="definition"></p>
+        <div class="hero">
+          <div aria-live="polite">
+            <div class="eyebrow">Passed the financial test</div>
+            <div class="big" id="pass"></div>
+            <p id="joint"></p>
+          </div>
+          <div>
+            <div class="grid" id="dots" aria-hidden="true"></div>
+            <div class="key">
+              <span><i class="both"></i>Passed and helped more</span><span><i class="money"></i>Passed only</span
+              ><span><i class="no"></i>Missed a test</span>
+            </div>
+          </div>
+        </div>
+        <p id="readout" class="rag"></p>
+        <div class="split">
+          <div>
+            <h3>Why cases failed</h3>
+            <div id="fails"></div>
+            <p class="minor">
+              One case can miss several tests. A full pass requires all of them. Every case in this view keeps the
+              platform running.
+            </p>
+          </div>
+          <div>
+            <h3>What changed?</h3>
+            <table id="scores"></table>
+            <p class="minor helper">
+              The first three rows are counts. Other rows show medians across the same simulated towns. A positive
+              operating result means income exceeded bills. Amounts cover the entire period, in USD.
+            </p>
+          </div>
+        </div>
+        <div class="well">
+          <div class="case-head">
+            <h3>Look inside one town</h3>
+            <select id="town" aria-label="Pick one simulated town"></select>
+          </div>
+          <p id="story"></p>
+          <table id="ledger"></table>
+          <p id="helpnote" class="minor helper"></p>
+        </div>
+        <details>
+          <summary>How to read these tests</summary>
+          <p class="minor helper">
+            Each town has 250 residents. Each case copies them into three worlds with ordinary help, matching
+            without money, and matching with community credits (CC). The service score weights the type, urgency,
+            quality and duration of help. “Helped more” means a higher score than matching alone, however small the
+            change. The score uses model units. A financial pass says nothing about the size of that gain.
+          </p>
+          <p class="minor">
+            The 35 varied settings and 105 follow-up settings cover seven types of community and five models of
+            motivation. Costs, buyer budgets and credit demand vary between settings. The ten suburban cases keep
+            settings fixed. Each square represents one test. Both groups of 105 use the same towns over 20 years.
+            Financial passes use months starting open. The separate daily test requires at least 95% of days open
+            as well. These experiments cannot estimate real-world probabilities.
+          </p>
+        </details>
+      </section>
+      <section id="access" hidden>
+        <h2>Why withdrawals stopped</h2>
+        <p class="rag">
+          Follow case 5001, a town launched with 50,000 CC and a $10,000 cash reserve. A cash-out removes credits.
+          When fewer than 20,000 remain the window shuts, even with money left. Move through the months to see it
+          happen.
+        </p>
+        <div class="well">
+          <div class="numberline"><label for="month">Simulated month</label><output id="mt"></output></div>
+          <input class="slider" type="range" min="1" max="240" id="month" value="100" />
+          <div class="ticks">
+            <button data-month="36">3 years</button><button data-month="98">Month 98</button
+            ><button data-month="100">Month 100</button><button data-month="110">Month 110</button
+            ><button data-month="240">20 years</button>
+          </div>
+        </div>
+        <div class="split">
+          <div>
+            <span class="eyebrow">Eligible days with the cutoff</span><span class="number" id="daycount"></span>
+            <div class="days" id="daystrip" aria-hidden="true"></div>
+            <p id="why"></p>
+            <p class="minor">
+              Each square is a simulated day. Green means a payout could start. The model puts all new requests at
+              the start of the month. An open day can pass without anyone asking for cash.
+            </p>
+          </div>
+          <div>
+            <h3>Same town, different rule</h3>
+            <table id="monthdata"></table>
+            <p class="minor helper">
+              Both versions start together. Over time, access changes participation, cash demand, sales and the
+              number of credits in circulation. The cutoff alone changes at launch.
+            </p>
+          </div>
+        </div>
+        <div class="well">
+          <h3>A month can count with one open day</h3>
+          <p>
+            In the full run, 185 of 240 months started open. The daily replay found only 2,051 eligible days out of
+            7,200. Removing the cutoff let all 240 months start open and cleared the queue by year 20.
+          </p>
+        </div>
+      </section>
+      <section id="launch" hidden>
+        <h2>What could a partner cover?</h2>
+        <p class="rag">
+          Imagine a local organisation pays the same amount every month. Nobody can cash out. No certificates are
+          sold, and the simulation assumes no cash fee income. Try a monthly amount and see how many operating
+          budgets it covers over three years.
+        </p>
+        <div class="well">
+          <div class="numberline">
+            <label for="budget">Monthly service contract</label><output id="amount"></output>
+          </div>
+          <input class="slider" type="range" id="budget" min="0" max="700" step="5" value="400" />
+          <div class="ticks"><span>$0</span><span>$350</span><span>$700</span></div>
+        </div>
+        <div class="split">
+          <div>
+            <h3>Matching and recognition</h3>
+            <p id="cost0"></p>
+            <div class="stack">
+              <div class="track"><i id="bar0"></i></div>
+              <b id="num0"></b>
+            </div>
+          </div>
+          <div>
+            <h3>Matching plus non-cash CC</h3>
+            <p id="cost1"></p>
+            <div class="stack">
+              <div class="track"><i id="bar1"></i></div>
+              <b id="num1"></b>
+            </div>
+          </div>
+        </div>
+        <div class="well">
+          <h3>How much depends on assumed costs?</h3>
+          <p id="equal"></p>
+          <p class="minor">
+            The model assumes matching alone costs half as much in overhead and per person. The service issuing
+            credits also pays to check claims. The comparison above changes only the matching cost assumption.
+          </p>
+        </div>
+        <p class="rag">
+          The service starts with $5,000, pays all bills on time and must finish with at least $5,000. Each result
+          uses the actual sequence of modelled costs. The calculation holds activity fixed. Local costs and sponsor
+          demand remain unknown.
+        </p>
+      </section>
+    </main>
+    <footer>
+      These are precomputed experiments. The budget slider recalculates coverage using recorded costs. No data
+      leaves this file. &nbsp;
+      <a href="https://github.com/derjogi/Kindact/blob/main/simulation/docs/access.md">Model and definitions</a>
+    </footer>
+    <script>
+      const data = __KINDACT_DATA__;
+
+      const $ = (id) => document.getElementById(id);
+      const fmt = (x) => Math.round(x).toLocaleString("en-US");
+      const usd = (x) => (x < -0.499 ? "−" : "") + "$" + fmt(Math.abs(x));
+      const signed = (x) => (x > 0.49 ? "+" : "") + fmt(x);
+      const cash = (x) => (x > 0.49 ? "+" : "") + usd(x);
+      const pc = (x) => (100 * x).toFixed(1) + "%";
+      const med = (r, k) => {
+        let a = r.map((x) => x[k]).sort((a, b) => a - b),
+          i = a.length >> 1;
+        return a.length % 2 ? a[i] : (a[i - 1] + a[i]) / 2;
+      };
+      const count = (a, f) => a.filter(f).length;
+      const titles = {
+        reference: "Funded reference",
+        "no buyers": "Reference · no buyers",
+        fee: "Reference · $2 membership",
+        "75% operations": "Reference · 75% of sales for bills",
+        smaller: "Reference · smaller opening balances",
+        "reference no gate": "Reference · remove cutoff",
+        "reference promised": "Reference · take requests while closed",
+        candidate: "Smaller proposal · $2 fee and cutoff",
+        "no gate": "Smaller proposal · remove cutoff",
+        "no gate half price": "No cutoff · halve certificate price",
+        "no gate no buyers": "No cutoff · no buyers",
+        transfer: "No cutoff · refill reserve from surplus",
+        transfer0: "Refill from surplus · no buyers",
+        "no buyers candidate": "Smaller proposal · no buyers",
+        "no daily cap": "Smaller proposal · lift daily limit",
+        "no decay": "Smaller proposal · no credit decay",
+        "no gate 1 USD": "No cutoff · $1 membership",
+        "no gate half cost": "No cutoff · halve fixed overhead",
+        "2x budget": "Smaller proposal · double buyer budget",
+      };
+      const detail = {
+        "no buyers": "No certificate purchases from the start.",
+        fee: "Collect $2 per active member every month.",
+        "75% operations": "Use a quarter of sale receipts for the reserve.",
+        smaller:
+          "Start with 200 CC per resident, $10,000 in the reserve and a 20,000 CC cutoff. Keep the original fee and split.",
+        "reference no gate": "Remove the 100,000 CC cutoff.",
+        "reference promised": "Let people join the queue even during pauses. This can change confidence too.",
+        "no gate": "Remove the cutoff. Keep the backing floor and daily limit.",
+        "no gate half price": "Drop the cutoff and halve the selling price per record.",
+        "no gate no buyers": "Drop the cutoff and assume no sales from day one.",
+        transfer: "Drop the cutoff. After bills, use cash above $5,000 to restore the reserve up to $10,000.",
+        transfer0: "Remove the cutoff and all sales. Spare earnings can restore the starting reserve.",
+        "no buyers candidate": "Keep the cutoff but assume no sales from day one.",
+        "no daily cap":
+          "Allow the full reserve as a daily limit. The credit cutoff and backing floor still apply.",
+        "no decay": "Balances no longer shrink each month.",
+        "no gate 1 USD": "Drop the cutoff and charge $1 instead of $2.",
+        "no gate half cost": "Drop the cutoff and halve fixed overhead.",
+        "2x budget": "Double the monthly ceiling on purchases. This does not guarantee any sales.",
+      };
+      const ref =
+        "The reference starts with 1,000 CC per person, $50,000 in reserve, a 100,000 CC cutoff and no membership fee.";
+      const small =
+        "The starting proposal has 200 CC per resident, $10,000 in reserve, a 20,000 CC cutoff and a $2 monthly fee. The reserve gets 75% of sales.";
+      const renewalTitles = {
+        "old sales model": "No renewals",
+        "75 shared budget": "75% annual · shared budget",
+        "75 additional budget": "75% annual · extra funding",
+        "75 loyal group": "75% loyal · extra funding",
+        "75 loyal shared budget": "75% loyal · shared budget",
+        "75 rights from year six": "75% annual · rights from year six",
+        "75 no sales until year six": "75% annual · sales from year six",
+        "75 provider gets 25 percent": "75% annual · provider keeps 25%",
+        "75 loyal provider gets 25 percent": "75% loyal · provider keeps 25%",
+        "75 loyal rights from year six": "75% loyal · rights from year six",
+        "75 loyal no sales until year six": "75% loyal · sales from year six",
+        "75 loyal no membership": "75% loyal · no monthly fee",
+        "old provider gets 25 percent": "No renewals · provider keeps 25%",
+        "sell all next month": "All certificates sell next month",
+        "50 additional budget": "50% annual · extra funding",
+        "90 additional budget": "90% annual · extra funding",
+        "75 no member fee": "75% annual · no monthly fee",
+        "old no member fee": "No renewals · no monthly fee",
+      };
+      function renewalDetails(k) {
+        let terms = "No supply cutoff. Spare earnings can restore the $10,000 reserve. ";
+        if (k === "sell all next month")
+          return (
+            terms +
+            "Every certificate sells the following month at its original price. This assumes enough buyers for all available stock."
+          );
+        if (k.startsWith("old")) terms += "Ordinary sales only. ";
+        else {
+          const rate = k.split(" ")[0] + "%";
+          terms += k.includes("loyal")
+            ? rate + " of first buyers return every year. "
+            : "Each buyer has a " + rate + " chance of returning after one year. ";
+          terms += k.includes("shared")
+            ? "Renewals take priority within the same budget. "
+            : "Renewals bring extra money and require fresh certificates. ";
+        }
+        if (k.includes("rights from")) terms += "Only sales from year six onwards grant access. ";
+        if (k.includes("no sales")) terms += "Sales and rights both start in year six. ";
+        if (k.includes("provider")) terms += "The provider takes 25% of every sale. ";
+        return (
+          terms + (k.includes("no member") ? "Members pay no monthly fee." : "Members pay $2 per active month.")
+        );
+      }
+      const reasons = [
+        ["Earned income below costs", (x) => x.short],
+        ["Reserve ended lower", (x) => x.lower],
+        ["An unpaid bill", (x) => x.unpaid],
+        ["Under 95% of months starting open", (x) => x.open_share < 0.95],
+        ["Under 95% of requested CC paid", (x) => x.paid_share < 0.95],
+        ["Below 5 cents per CC at month-end", (x) => x.breach],
+      ];
+      function table(id, head, rows) {
+        $(id).innerHTML =
+          "<thead><tr>" +
+          head.map((s) => '<th scope="col">' + s + "</th>").join("") +
+          "</tr></thead><tbody>" +
+          rows
+            .map(
+              (r) =>
+                "<tr><td>" + r[0] + '</td><td class="num">' + r[1] + '</td><td class="num">' + r[2] + "</td></tr>",
+            )
+            .join("") +
+          "</tbody>";
+      }
+      function setGroup() {
+        const g = $("group").value;
+        const options = g === "buyers" ? Object.keys(renewalTitles) : Object.keys(data[g]);
+        $("rule").replaceChildren(...options.map((k) => new Option(renewalTitles[k] || titles[k], k)));
+        $("rule").value =
+          g === "buyers" ? "75 loyal group" : g === "fresh" ? "transfer" : g === "wide" ? "fee" : "no gate";
+        $("town").value = "";
+        show();
+      }
+      function rows() {
+        let g = $("group").value,
+          base = g === "buyers" ? "old sales model" : g === "wide" ? "reference" : "candidate";
+        return [
+          data[g][base],
+          data[g][$("rule").value],
+          base === "candidate" ? "Smaller plan" : g === "buyers" ? "No renewals" : "Reference",
+        ];
+      }
+      function show() {
+        const [a, b, base] = rows(),
+          k = $("rule").value,
+          n = a.length,
+          old = $("town").value;
+        const reference = [
+          "reference",
+          "no buyers",
+          "fee",
+          "75% operations",
+          "smaller",
+          "reference no gate",
+          "reference promised",
+        ].includes(k);
+        $("definition").textContent =
+          $("group").value === "buyers" ? renewalDetails(k) : (reference ? ref : small) + " " + (detail[k] || "");
+        const passed = b.filter((x) => x.sustainable),
+          good = count(passed, (x) => x.vs_coord > 0);
+        $("pass").textContent = passed.length + " of " + n;
+        $("joint").textContent =
+          good +
+          " of " +
+          n +
+          " passed and delivered more useful service than matching alone. Even a small gain counts.";
+        $("dots").style.setProperty("--cols", n === 105 ? 15 : n === 35 ? 7 : 5);
+        $("dots").innerHTML = b
+          .map((x, i) => '<i class="mark ' + (i < good ? "both" : i < passed.length ? "money" : "no") + '"></i>')
+          .join("");
+        let gain = count(b, (x, i) => x.sustainable && !a[i].sustainable),
+          lost = count(b, (x, i) => !x.sustainable && a[i].sustainable);
+        $("readout").textContent =
+          (a === b
+            ? "This is the starting rule for this experiment. Choose a different rule for a paired comparison."
+            : "Compared with " +
+              (base === "No renewals" ? "ordinary sales alone" : "the " + base.toLowerCase()) +
+              ", " +
+              gain +
+              " previously failing " +
+              (gain === 1 ? "case passed" : "cases passed") +
+              " and " +
+              lost +
+              " previously passing " +
+              (lost === 1 ? "case failed." : "cases failed.")) +
+          " " +
+          count(b, (x) => x.solvent) +
+          " of " +
+          n +
+          " avoided both unpaid bills and a breach of the cash floor.";
+        $("fails").innerHTML = reasons
+          .map(([s, f]) => {
+            let v = count(b, f);
+            return (
+              '<div class="bar"><div><span>' +
+              s +
+              "</span><b>" +
+              v +
+              '</b></div><div class="track"><i style="width:' +
+              (100 * v) / n +
+              '%"></i></div></div>'
+            );
+          })
+          .join("");
+        let indicators = [
+          ["Financial passes", (v) => count(v, (x) => x.sustainable)],
+          ["Pass with daily test", (v) => count(v, (x) => x.daily)],
+          ["Also helped more", (v) => count(v, (x) => x.sustainable && x.vs_coord > 0)],
+          ["Operating result", (v) => cash(-med(v, "gap"))],
+          ["Reserve change", (v) => cash(med(v, "change"))],
+          ["Cash paid out", (v) => usd(med(v, "cash_paid"))],
+          ["Months starting closed", (v) => med(v, "closed")],
+          ["Extra needs met¹", (v) => signed(med(v, "vs_coord_resolved"))],
+        ];
+        table(
+          "scores",
+          ["Measure", base, "Selected"],
+          indicators.map(([label, fun]) => [label, fun(a), fun(b)]),
+        );
+        $("town").replaceChildren(
+          ...b.map(
+            (x, i) =>
+              new Option(x.seed + " · " + x.profile + " · " + (x.sustainable ? "passed" : "failed"), String(i)),
+          ),
+        );
+        const changed =
+          $("group").value === "buyers"
+            ? b.findIndex((x) => x.seed === 10046)
+            : b.findIndex((x, i) => x.sustainable !== a[i].sustainable);
+        $("town").value = old !== "" && +old < n ? old : String(changed === -1 ? 0 : changed);
+        one();
+      }
+      function one() {
+        const [a, b, base] = rows(),
+          i = +$("town").value,
+          x = b[i],
+          y = a[i];
+        let misses = reasons.filter((e) => e[1](x)).map((e) => e[0].toLowerCase());
+        $("story").textContent =
+          (x.sustainable
+            ? "Passed every financial check."
+            : "Missed " +
+              misses.length +
+              (misses.length === 1 ? " check. " : " checks. ") +
+              misses.map((s) => s[0].toUpperCase() + s.slice(1) + ".").join(" ")) +
+          " " +
+          (x.vs_coord_resolved === 0
+            ? "The same number of needs were met as with matching alone."
+            : fmt(Math.abs(x.vs_coord_resolved)) +
+              (x.vs_coord_resolved > 0 ? " more" : " fewer") +
+              " needs met than with matching alone.");
+        let values = [
+          ["Cash from fees", "fees", usd],
+          ["Net certificate sales", "sales", usd],
+          ["Bills incurred", "cost", usd],
+          ["Transferred to reserve", "transfer", usd],
+          ["Cash-outs", "cash_paid", usd],
+          ["Reserve change", "change", cash],
+          ["Months starting open", "open_share", pc],
+          ["Days open", "day_share", pc],
+          ["Requested CC paid", "paid_share", pc],
+          ["Unpaid queue at end", "queue", (t) => fmt(t) + " CC"],
+          ["Active members at end", "active", fmt],
+          ["Service score change¹", "vs_coord", (v) => (v > 0 ? "+" : "") + v.toFixed(1)],
+        ];
+        if ($("group").value === "buyers")
+          values.splice(
+            1,
+            0,
+            ["New purchases", "first", fmt],
+            ["Renewals due", "due", fmt],
+            ["Renewals sold", "repeat", fmt],
+            ["Provider payments", "provider", usd],
+          );
+        table(
+          "ledger",
+          ["Across the whole test", base, "Selected"],
+          values.map(([s, k, f]) => [s, f(y[k]), f(x[k])]),
+        );
+        $("helpnote").textContent =
+          "¹ Compared with matching alone in this town. The service score considers urgency, quality, duration and type of work. Money transferred to reserve is already included in the cash received. The simulator can keep operating with unpaid bills.";
+      }
+      function month() {
+        let i = +$("month").value - 1,
+          n = data.days[i],
+          a = data.paths[0][i],
+          b = data.paths[1][i];
+        $("mt").textContent = i + 1 + " / 240";
+        $("daycount").textContent = n + " of 30 days";
+        $("daystrip").innerHTML = Array.from(
+          { length: 30 },
+          (_, j) => '<i class="' + (j < n ? "open" : "") + '"></i>',
+        ).join("");
+        $("why").textContent =
+          (n === 0
+            ? "The town started below 20,000 CC. New requests were blocked, even with " +
+              usd(a.opening_usd) +
+              " in reserve."
+            : n < 30
+              ? "The month counted as open. Payments brought the number of credits below 20,000, so no more could clear that month."
+              : "The town stayed above the cutoff during daily clearing.") +
+          (a.queue_decay >= 0.5
+            ? " This month " + fmt(a.queue_decay) + " CC disappeared from the queue through decay."
+            : "");
+        const cc = (v) => fmt(v) + " CC";
+        table(
+          "monthdata",
+          ["This month", "Cutoff", "No cutoff"],
+          [
+            ["At opening", "opening_cc", cc],
+            ["Cash at opening", "opening_usd", usd],
+            ["New requests", "withdrawals", cc],
+            ["Cash paid", "cash_paid", usd],
+            ["Queue at close", "queue", cc],
+            ["Active members", "active", fmt],
+          ].map(([l, k, f]) => [l, f(a[k]), f(b[k])]),
+        );
+      }
+      function budget() {
+        const b = +$("budget").value;
+        $("amount").textContent = usd(b);
+        data.launch.forEach((v, i) => {
+          const n = count(v, (x) => x <= b);
+          $("bar" + i).style.width = (n * 100) / 35 + "%";
+          $("num" + i).textContent = n + " / 35";
+          $("cost" + i).textContent =
+            "Median monthly contract of " + usd(v.slice().sort((x, y) => x - y)[17]) + ".";
+        });
+        $("equal").textContent =
+          "At " +
+          usd(b) +
+          " per month, the same contract covers " +
+          count(data.same, (x) => x <= b) +
+          " of 35 matching budgets if we price matching at the full base and per-person cost.";
+      }
+      document.querySelectorAll("nav button").forEach(
+        (button) =>
+          (button.onclick = () => {
+            document
+              .querySelectorAll("nav button")
+              .forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+            document.querySelectorAll("main section").forEach((s) => (s.hidden = s.id !== button.dataset.view));
+          }),
+      );
+      document.querySelectorAll("[data-month]").forEach(
+        (b) =>
+          (b.onclick = () => {
+            $("month").value = b.dataset.month;
+            month();
+          }),
+      );
+      $("month").oninput = month;
+      $("budget").oninput = budget;
+      $("group").onchange = setGroup;
+      $("rule").onchange = show;
+      $("town").onchange = one;
+      setGroup();
+      month();
+      budget();
+    </script>
+  </body>
+</html>

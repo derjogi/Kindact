@@ -38,18 +38,25 @@ def settle_redemptions(claims, since, month, supply, reserve, target, *,
     desired = fsum(claims.values())
     remaining = desired
     payouts = []
+    open_days = 0
     floor_paused = False
-    for _ in range(days):
+    for day in range(days):
         if supply < gate:
             break
         if not exchange_open(supply, reserve, reserve_floor, gate=gate):
             floor_paused = True
             break
-        if remaining <= 0 or daily_cap == 0:
+        if daily_cap == 0:
             break
         price = compute_exchange_rate(reserve, supply, target)
         if price <= 0:
             break
+        # All claims arrive together. Once the queue empties the remaining
+        # days have the same opening balances, even when nobody asked for cash.
+        if remaining <= 0:
+            open_days += days - day
+            break
+        open_days += 1
         settled = min(remaining, reserve * daily_cap / price)
         if remaining - settled == remaining:
             break  # Below floating-point resolution. Never pay fiat without a CC debit.
@@ -70,6 +77,7 @@ def settle_redemptions(claims, since, month, supply, reserve, target, *,
         'redemptions': redeemed,
         'reserve_out_redemptions': fsum(payouts),
         'redemption_days': len(payouts),
+        'open_days': open_days,
         'floor_paused': floor_paused,
         'redemption_fills': fills,
         'redemption_queue': [

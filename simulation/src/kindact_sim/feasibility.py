@@ -3,10 +3,24 @@ import numpy as np
 import pandas as pd
 
 
-def funding_window(monthly, settings):
-    """Bounds on one constant fraction of gross certificate receipts going to reserve.
+def monthly_contract(costs, runway):
+    """Flat monthly payment covering all bills and restoring the opening cash.
 
-    No grants or new CC buyers. Preserve opening cash by the end, pay the observed
+    The partner pays before bills fall due. Ignore all other income. A large
+    early bill can raise the minimum above the mean cost over the whole run.
+    """
+    costs = np.asarray(costs, dtype=float)
+    if (costs.ndim != 1 or not costs.size or not np.isfinite(costs).all() or
+            (costs < 0).any() or not np.isfinite(runway) or runway < 0):
+        raise ValueError('Provide nonnegative finite monthly costs and opening cash')
+    due = (costs.cumsum() - runway) / np.arange(1, len(costs)+1)
+    return max(costs.mean(), due.max())
+
+
+def funding_window(monthly, settings):
+    """Bounds on one constant fraction of retained certificate receipts going to reserve.
+
+    No grants, transfers or new CC buyers. Preserve opening cash by the end, pay the observed
     withdrawals, and remain above the backing floor at each close. The lower bound
     protects reserve, the upper bound pays operations. This is a necessary screen
     for the *given path*, not a forecast of reactions to changing the split.
@@ -39,7 +53,8 @@ def funding_window(monthly, settings):
             min_reserve_share=lower if possible else np.nan,
             max_reserve_share=upper if possible else np.nan,
             current_split_fits=possible and lower-1e-10 <= settings.reserve_share <= upper+1e-10,
-            gross_sales_usd=sales[-1], withdrawals_usd=paid[-1],
+            gross_sales_usd=path.get('gross_sales_usd', path.sales_usd).sum(),
+            retained_sales_usd=sales[-1], withdrawals_usd=paid[-1],
             operating_net_cost_usd=costs[-1],
             extra_sales_lower_bound_usd=max(0., max(0., costs[-1]) + paid[-1] - sales[-1]),
         ))

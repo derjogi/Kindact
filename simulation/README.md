@@ -30,6 +30,13 @@ coordination currency. Treat every result as conditional on model inputs.
    counts tested paths. Counts depend on the experimental design.
 4. [Funding tests](docs/funding.md) examine the operating account and cash reserve
    separately, including a candidate launch design and its failure cases.
+5. [Withdrawal access and repeat buyers](docs/access.md) compares 23 policies
+   on the same 105 communities. Try the controls in **Community comparisons**.
+   Renewals and reserve transfers start off. You can also [build an offline
+   explorer](docs/access.md#reproduce-the-comparisons) from both studies.
+6. [Currency stress tests and a 90-day pilot](docs/independent.md) explains two
+   independent experiments. One compares pricing rules. The other tests whether
+   a small paid pilot could mistake chance for a better result.
 
 ## Run locally
 

@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from kindact_sim.community import Community, PROFILES
+from kindact_sim.hypercerts import BuyerMarket, Sales
 from kindact_sim.settlement import settle_redemptions
 from kindact_sim.state import compute_exchange_rate
 
@@ -64,22 +65,35 @@ class Settings:
     formal_scale: float = 1.
     informal_scale: float = 1.
     short_help_rate: float = .6
+    fee_deterrence: float = 1.
+    replenish_reserve: bool = False
+    renewal_rate: float = 0.
+    renewal_mode: str = 'annual'
+    renewal_budget: str = 'shared'
+    rights_start_month: int = 1
+    sales_start_month: int = 1
+    provider_share: float = 0.
 
     def __post_init__(self):
         options = dict(arm=ARMS, profile=PROFILES, theory=THEORIES, shock=SHOCKS,
                        reward_rule=('flat', 'effort', 'scarcity', 'impact'),
                        governance=('equal', 'weighted', 'captured'), network=('local', 'global'),
                        redemption=('never', 'promised', 'limited', 'open'),
-                       launch=('equal', 'members', 'empty'))
+                       launch=('equal', 'members', 'empty'),
+                       renewal_mode=('annual', 'loyal'), renewal_budget=('shared', 'additional'))
         fractions = {'short_help_rate', 'verification', 'strategic_share', 'support', 'recognition',
                      'initial_adoption', 'merchant_share', 'task_fit', 'demurrage',
                      'reserve_floor', 'daily_cap', 'sale_probability', 'fee_rate',
-                     'reserve_share', 'coordination_cost_share', 'cash_demand', 'reach'}
+                     'reserve_share', 'coordination_cost_share', 'cash_demand', 'reach',
+                     'renewal_rate', 'provider_share'}
         for f in fields(self):
             k, v = f.name, getattr(self, f.name)
             if k in options:
                 if v not in options[k]:
                     raise ValueError(f'Unsupported {k}: {v}')
+            elif f.type is bool:
+                if type(v) is not bool:
+                    raise ValueError(f'Invalid boolean {k}')
             elif f.type is int:
                 if type(v) is not int or v < (0 if k == 'seed' else 1):
                     raise ValueError(f'Invalid integer {k}')
@@ -152,7 +166,8 @@ def _cash(s, month, c, wallets, locked, since, reserve, match, enabled):
     if enabled:
         signal[ids] = (2 * paid[ids] / claims[ids] - 1) * wants[ids]
         signal = (1 - s.reach) * signal + s.reach * signal[c.peers].mean(axis=1)
-    return fresh.sum(), paid, result['reserve_out_redemptions'], pending, first, signal
+    open_days = result['open_days'] if enabled and s.redemption != 'never' else 0
+    return fresh.sum(), paid, result['reserve_out_redemptions'], pending, first, signal, open_days
 
 
 def _earned(payments, n):
@@ -193,6 +208,8 @@ def _run(s, draw):
     match = fit * min(1., 4 * s.merchant_share * s.initial_adoption) if monetary else np.zeros(n)
     beginning = c.founders.copy()
     inventory = 0
+    market = BuyerMarket(s) if monetary else None
+    opening_reserve = reserve
     costs = recurring = 0.
     total_requested = total_paid = 0.
     for month in range(1, s.months + 1):
@@ -226,11 +243,13 @@ def _run(s, draw):
         if not enabled and len(payments):
             raise ArithmeticError('No CC outside active Kindact')
         redeemed = np.zeros(n)
-        new = paid = sales = buys = grant = trade = access = fees = 0.
-        sold = 0
+        new = paid = buys = grant = trade = access = fees = 0.
+        open_days = 0
+        receipts = market.sell(month, inventory, funded) if monetary else Sales()
+        sales, sold = receipts.net, receipts.sold
         if enabled:
             match = fit * min(1., 4 * merchants.mean())
-            new, redeemed, paid, claims, first, signal = _cash(
+            new, redeemed, paid, claims, first, signal, open_days = _cash(
                 s, month, c, wallets, claims, first, reserve, match, enabled)
             wallets -= redeemed
             reserve -= paid
@@ -241,18 +260,11 @@ def _run(s, draw):
             # These are explicit *fiat* fees. No burned CC is counted as USD.
             access = s.access_fee * c.active.sum()
             fees = access + s.fee_rate * trade * quote
-            if funded:
-                # A sold claim leaves inventory permanently. Work done this
-                # month cannot generate revenue until the next month.
-                buyers = np.random.default_rng([s.seed, month, 912])
-                if s.price > 0:
-                    sold = min(int(s.external_budget / s.price), buyers.binomial(inventory, s.sale_probability))
-                    sales = sold * s.price
-                if quote > 0 and s.buy_budget and c.active.any():
-                    # Model a budget ceiling, even if a large purchase budget is specified.
-                    contributions = np.minimum(s.buy_budget / c.active.sum(), .01 * c.income[c.active])
-                    buys = contributions.sum()
-                    wallets[c.active] += contributions / (1.03 * quote)
+            if funded and quote > 0 and s.buy_budget and c.active.any():
+                # Model a budget ceiling, even if a large purchase budget is specified.
+                contributions = np.minimum(s.buy_budget / c.active.sum(), .01 * c.income[c.active])
+                buys = contributions.sum()
+                wallets[c.active] += contributions / (1.03 * quote)
             reserve += buys + s.reserve_share * sales
             inventory += issued - sold
             wallets += earnings
@@ -268,6 +280,17 @@ def _run(s, draw):
         recurring += earned
         costs += cost
         operating += earned + grant - cost
+        # Transfers settle after payouts. Keep the opening runway intact and
+        # never treat grant income as earned surplus.
+        transfer = 0.
+        if enabled and s.replenish_reserve:
+            surplus = operating - s.initial_runway
+            if s.monthly_grant:
+                surplus = min(surplus, recurring - costs)
+            transfer = min(max(0., surplus), max(0., opening_reserve - reserve))
+            operating -= transfer
+            reserve += transfer
+            recurring -= transfer
         # Track arrears, never silently assume a new lender or book negative cash.
         arrears = max(0., -operating)
         shortfall = max(0., arrears - max(0., -bank))
@@ -277,8 +300,8 @@ def _run(s, draw):
         minted = buys / (1.03 * quote) if buys else 0.
         _verify('CC', wallets.sum(), before - loss.sum() - redeemed.sum() + earnings.sum() + minted)
         _verify('Claims', claims.sum(), after_decay + new - redeemed.sum())
-        _verify('Reserve', reserve, liquid + sales * s.reserve_share + buys - paid)
-        _verify('Operating account', operating, bank + earned + grant - cost)
+        _verify('Reserve', reserve, liquid + sales * s.reserve_share + buys - paid + transfer)
+        _verify('Operating account', operating, bank + earned + grant - cost - transfer)
         if inventory < 0:
             raise ArithmeticError('Duplicate credential sale')
         gini, top10, top1 = _distribution(wallets)
@@ -291,6 +314,7 @@ def _run(s, draw):
         yield dict(
             redemption_expected=monetary and s.redemption != 'never',
             open_months=int(availability > 0),
+            open_days=open_days,
             service_ratio=total_paid / total_requested if total_requested else 1.,
             exchange_blocked=int(enabled and s.redemption != 'never' and availability == 0),
             cash_quote=quote,
@@ -303,9 +327,12 @@ def _run(s, draw):
             earned_cc=earnings.sum(), fraudulent_cc=fraudulent, demurrage_cc=loss.sum(),
             purchase_cc=minted, trust=confidence.mean(), trade_cc=trade, usable=useful.mean(),
             sales_usd=sales, fees_usd=fees, purchases_usd=buys, grants=grant,
-            external_cash=grant+buys+sales, operating_cost=cost, operating_revenue=earned,
+            gross_sales_usd=receipts.gross, provider_usd=receipts.gross-sales,
+            renewal_attempts=receipts.due, renewals=receipts.repeat, first_sales=sold-receipts.repeat,
+            reserve_transfer_usd=transfer,
+            external_cash=grant+buys+sales, operating_cost=cost, operating_revenue=earned-transfer,
             operating_balance=max(0., operating), arrears=arrears, unfunded_cost=shortfall,
-            operating_deficit=max(0., cost-earned), coverage=recurring/costs if costs else 1.,
+            operating_deficit=max(0., cost-earned+transfer), coverage=recurring/costs if costs else 1.,
             reserve_breach=bool(breach), issued=issued, sold=sold, inventory=inventory,
             gini=gini, top10=top10, top1=top1, poor_decay=loss[low].sum(),
             rich_decay=loss[high].sum(), poor_cashout_cc=redeemed[low].sum(),
@@ -344,12 +371,15 @@ def summarize(monthly):
     output['local_cost_share'] = (output.fees_usd / output.operating_cost.replace(0, np.nan)).fillna(0.)
     output['operating_gap'] = output.operating_cost - output.operating_revenue
     output['reserve_change'] = (output.reserve - (group.reserve.first() + group.cash_paid.first()
-                                - group.purchases_usd.first()))  # no inventory at launch
+                                - group.purchases_usd.first() - group.reserve_transfer_usd.first()))
     output['availability_ratio'] = output.open_months / group.size()
+    output['daily_availability_ratio'] = output.open_days / (30 * group.size())
     output['sustainable'] = (output.solvent & (output.coverage >= 1.) &
                              (output.reserve_change >= -1e-8) & (output.service_ratio >= .95)
                              & (~output.redemption_expected | (output.availability_ratio >= .95))
                              & (output.disabled == 0))
+    output['sustainable_daily'] = (output.sustainable &
+                                   (~output.redemption_expected | (output.daily_availability_ratio >= .95)))
     output['without_sales_gap'] = output.operating_cost - output.fees_usd
     output['first_shortfall'] = monthly.month.where(monthly.unfunded_cost > 1e-8).groupby(
         [monthly.draw, monthly.arm]).min().fillna(0).astype(int)
@@ -372,5 +402,14 @@ def sensitivity(settings=Settings(), draws=1):
         'no merchants': dict(merchant_share=0.), 'no initial funding': dict(launch='empty', initial_runway=0.),
         **{f'theory {t}': dict(theory=t) for t in THEORIES if t != settings.theory},
     }
+    if settings.renewal_rate:
+        variants['no renewals'] = dict(renewal_rate=0.)
+        alternative = 'shared' if settings.renewal_budget == 'additional' else 'additional'
+        variants[f'{alternative} renewal budget'] = dict(renewal_budget=alternative)
+    if settings.replenish_reserve:
+        variants['no transfers'] = dict(replenish_reserve=False)
+    if settings.access_fee:
+        variants['no membership fee'] = dict(access_fee=0.)
+        variants['no direct fee deterrence'] = dict(fee_deterrence=0.)
     return pd.concat([summarize(compare(replace(settings, **opts), draws)).assign(variant=name)
                       for name, opts in variants.items()], ignore_index=True)

@@ -104,7 +104,8 @@ class Community:
 
     def _friction(self):
         fee = self.s.access_fee if self.s.arm == 'kindact' else 0.
-        return (fee <= self.income * .08) * (.02 * self.income / (fee + .02 * self.income))
+        multiplier = .02 * self.income / (fee + .02 * self.income)
+        return (fee <= self.income * .08) * multiplier ** self.s.fee_deterrence
 
     def _founders(self):
         rng = np.random.default_rng([self.s.seed, 915, 1])
